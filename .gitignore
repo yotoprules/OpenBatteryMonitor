@@ -9,3 +9,4 @@ local.properties
 *.apk
 tools/r8.jar
 __pycache__/
+!releases/*.apk

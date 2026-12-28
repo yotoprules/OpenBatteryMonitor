@@ -5,6 +5,10 @@ Installs as "OpenBM", so that the name fits on the home screen.
 An unofficial Android app for the Ancel BM300 Pro (BM7) battery monitor. Android 8 or newer.
 No account, no ads and no trackers. Only the map uses the internet.
 
+## Download
+
+[OpenBM-1.4.1.apk](releases/OpenBM-1.4.1.apk)
+
 ## Status
 
 Tried on one real BM300 Pro (firmware 2.2) on 28 December 2026. "Ancel app" means the command was read
