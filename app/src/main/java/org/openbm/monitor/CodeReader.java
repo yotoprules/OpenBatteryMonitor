@@ -1,0 +1,53 @@
+package org.openbm.monitor;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.MultiFormatReader;
+import com.google.zxing.PlanarYUVLuminanceSource;
+import com.google.zxing.ReaderException;
+import com.google.zxing.common.HybridBinarizer;
+
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+
+/** Finds a monitor's serial number in a grey camera picture. No Android classes. */
+final class CodeReader {
+    private final MultiFormatReader reader = new MultiFormatReader();
+
+    CodeReader() {
+        Map<DecodeHintType, Object> h = new EnumMap<DecodeHintType, Object>(DecodeHintType.class);
+        h.put(DecodeHintType.TRY_HARDER, Boolean.TRUE);
+        h.put(DecodeHintType.POSSIBLE_FORMATS, Arrays.asList(BarcodeFormat.CODE_128, BarcodeFormat.CODE_39,
+                BarcodeFormat.CODE_93, BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX));
+        reader.setHints(h);
+    }
+
+    /** grey: at least w*h brightness bytes. Barcodes with lines are tried both ways round. */
+    String read(byte[] grey, int w, int h) {
+        String s = decode(grey, w, h);
+        if (s != null) return s;
+        byte[] r = new byte[w * h];
+        for (int y = 0, i = 0; y < h; y++) for (int x = 0; x < w; x++, i++) r[x * h + h - 1 - y] = grey[i];
+        return decode(r, h, w);
+    }
+
+    private String decode(byte[] g, int w, int h) {
+        try {
+            return serial(reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(
+                    new PlanarYUVLuminanceSource(g, w, h, 0, 0, w, h, false)))).getText());
+        } catch (ReaderException e) {
+            return null;
+        } finally {
+            reader.reset();
+        }
+    }
+
+    /** The code is the Bluetooth address: "AABBCCDDEEFF" to "AA:BB:CC:DD:EE:FF". Null for other barcodes. */
+    static String serial(String text) {
+        String s = text.replaceAll("[\\s:-]", "").toUpperCase(Locale.ROOT);
+        return s.matches("[0-9A-F]{12}") ? s.replaceAll("(..)(?!$)", "$1:") : null;
+    }
+}

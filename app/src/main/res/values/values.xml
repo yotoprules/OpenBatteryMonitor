@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenBM</string>
+    <color name="page">#EDF1F7</color>
+    <color name="ink">#0E2749</color>
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#0A7F48</item>
+    </style>
+    <!-- For the parts Android draws itself: menus, dialogs, the cursor. Follows the theme chosen in the app. -->
+    <style name="Light" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#0A7F48</item>
+        <item name="android:colorControlActivated">#0A7F48</item>
+    </style>
+    <style name="Dark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#3BD089</item>
+        <item name="android:colorControlActivated">#3BD089</item>
+    </style>
+</resources>

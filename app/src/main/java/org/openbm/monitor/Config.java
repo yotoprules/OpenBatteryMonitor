@@ -1,0 +1,38 @@
+package org.openbm.monitor;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Settings, kept as the same JSON document the screens use. */
+final class Config {
+    private Config() {}
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("openbm", Context.MODE_PRIVATE); }
+
+    static String raw(Context c) { return prefs(c).getString("config", "{}"); }
+
+    static JSONObject load(Context c) {
+        try {
+            return new JSONObject(raw(c));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    static void save(Context c, String json) throws JSONException {
+        prefs(c).edit().putString("config", new JSONObject(json).toString()).apply();
+    }
+
+    static JSONArray devices(JSONObject cfg) {
+        JSONArray a = cfg.optJSONArray("devices");
+        return a == null ? new JSONArray() : a;
+    }
+
+    static boolean shouldRun(Context c) {
+        return devices(load(c)).length() > 0 && Compat.canUseBluetooth(c);
+    }
+}
