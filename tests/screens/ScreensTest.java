@@ -1,4 +1,4 @@
-package org.openbm.monitor;
+package org.openbm.monitor; // GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;

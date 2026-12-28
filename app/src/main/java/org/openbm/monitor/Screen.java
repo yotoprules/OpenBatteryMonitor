@@ -1,4 +1,4 @@
-package org.openbm.monitor;
+package org.openbm.monitor; // GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 
 /** One full screen. build() fills MainActivity.body from scratch and may be called again at any time. */
 abstract class Screen {

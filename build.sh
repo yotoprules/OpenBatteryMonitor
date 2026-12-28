@@ -1,4 +1,5 @@
 #!/bin/sh
+# GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 # Builds the APK without Android Studio, using Ubuntu's packages and Google's D8:
 #   sudo apt install openjdk-21-jdk-headless aapt apksigner zipalign android-framework-res libandroid-23-java libzxing-core-java
 # Compiling against API 23 is deliberate: anything newer has to go through Compat.java, so nothing is missing on Android 8.

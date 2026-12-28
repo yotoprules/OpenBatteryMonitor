@@ -1,3 +1,4 @@
+// GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 package java.lang.invoke;
 
 /** Only so that javac accepts lambdas against the API 23 library; D8 turns them into plain classes. */

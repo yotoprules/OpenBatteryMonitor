@@ -1,4 +1,4 @@
-package org.openbm.monitor;
+package org.openbm.monitor; // GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 
 /** What a charging test means. */
 final class ChargeResult {

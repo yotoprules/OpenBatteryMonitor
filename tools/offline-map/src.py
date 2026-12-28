@@ -1,3 +1,4 @@
+# GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 import requests,gzip,threading
 from pmtiles.reader import Reader
 from requests.adapters import HTTPAdapter

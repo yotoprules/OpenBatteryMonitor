@@ -1,4 +1,5 @@
 #!/bin/sh
+# GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 # Runs the real screens on a desktop with Robolectric, and saves pictures of them in build/shots. Run ./build.sh first.
 # Name tests to run only those.
 # LIB: a folder with Robolectric 4.18.1, JUnit 4.13.2, their dependencies, and android-all and android-all-instrumented

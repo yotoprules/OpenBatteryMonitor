@@ -1,3 +1,4 @@
+# GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 """Makes a small PMTiles map (main roads, railways, water, woods, towns, place names) for OpenBM
 from the public Protomaps/OpenStreetMap tiles.   make.py OUT.pmtiles MAXZOOM W,S,E,N ["Name"]"""
 import sys,math,gzip,json,time

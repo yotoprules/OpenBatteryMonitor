@@ -70,6 +70,23 @@ before trying your own build.
 
 Tests: `tests/run.sh` (protocol) and `tests/screens.sh` (the real screens, on simulated Android 14, with pictures).
 
+## Releases
+
+The `Release` workflow publishes a tested build. It only does so when someone with write access starts it:
+
+1. Install and try `releases/OpenBM-<version>.apk`.
+2. Open [Actions, Release](https://github.com/yotoprules/OpenBatteryMonitor/actions/workflows/release.yml), press **Run workflow**, and type the version that was tested.
+
+GitHub then builds the app from this source, checks that the result holds exactly the same as the tested APK and that the APK has
+the usual signature, and publishes that same APK. The signing key is not needed there and is not on GitHub. A push only builds and tests.
+
+For a new version: build it with the signing key, and put the APK and its notes in `releases/` as `OpenBM-<version>.apk` and `.md`.
+
+## Licence
+
+[GNU GPL version 3](LICENSE), with an [additional term](ADDITIONAL-TERMS.md): keep the credit to this repository.
+[Third-party material](THIRD-PARTY.md) has its own licence.
+
 ## Credits
 
 Protocol facts come from slydiman/bm7-battery-monitor, marcomc/bmgateway, antonkostryukov/bm6-ble-protocol,

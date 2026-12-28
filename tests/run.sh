@@ -1,4 +1,5 @@
 #!/bin/sh
+# GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 # Protocol tests on a desktop JDK; needs no Android tools.
 set -e
 cd "$(dirname "$0")/.."

@@ -1,0 +1,69 @@
+name: Release
+
+# A push builds and tests. Only "Run workflow", with the version that was tried on a real phone, publishes a release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version you tested and want to release, such as 1.4.1
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends openjdk-21-jdk-headless aapt apksigner zipalign \
+            android-framework-res libandroid-23-java libzxing-core-java
+          echo "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64" >> "$GITHUB_ENV"
+          echo "/usr/lib/jvm/java-21-openjdk-amd64/bin" >> "$GITHUB_PATH"
+          curl -fsSL -o tools/r8.jar https://storage.googleapis.com/r8-releases/raw/8.7.18/r8lib.jar
+          echo "58366f77067207c39a17d469de7b05701d2877212a9c55201bcb0af43e59e903  tools/r8.jar" | sha256sum -c
+      - name: Test
+        run: tests/run.sh
+      - name: Build
+        run: ./build.sh
+      - name: Check the tested APK against this source
+        if: github.event_name == 'workflow_dispatch'
+        run: tools/check-release.sh "$VERSION"
+      - name: Say whether the newest APK matches this source
+        if: github.event_name == 'push'
+        run: |
+          V=$(sed -n 's/^VER=\([0-9.]*\);.*/\1/p' build.sh)
+          tools/check-release.sh "${V%.0}" || echo "::warning::No APK in releases/ matches this source yet"
+
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the tested APK
+        run: |
+          N="releases/OpenBM-$VERSION.md"
+          [ -f "$N" ] || { N=/tmp/notes.md; echo "OpenBM $VERSION" > "$N"; }
+          gh release create "v$VERSION" "releases/OpenBM-$VERSION.apk" --target "$GITHUB_SHA" --title "OpenBM $VERSION" --notes-file "$N"

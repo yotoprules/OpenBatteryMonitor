@@ -1,4 +1,4 @@
-package org.openbm.monitor;
+package org.openbm.monitor; // GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.BinaryBitmap;
