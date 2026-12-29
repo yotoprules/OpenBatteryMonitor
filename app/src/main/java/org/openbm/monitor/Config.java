@@ -32,6 +32,20 @@ final class Config {
         return a == null ? new JSONArray() : a;
     }
 
+    static final int LOOK = 5;
+
+    /** Minutes between looks at the batteries while the app is closed; 0 stays connected. */
+    static int look(JSONObject cfg) { return cfg.optBoolean("always", old(cfg) == 0) ? 0 : minutes(cfg); }
+
+    /** The chosen minutes, also while the app stays connected instead. */
+    static int minutes(JSONObject cfg) {
+        int old = old(cfg);
+        return Math.max(1, Math.min(60, cfg.optInt("look", old > 0 ? old : LOOK)));
+    }
+
+    /** From 1.5, which always wrote its own default of 15 down: only another number was chosen. -1 for none. */
+    private static int old(JSONObject cfg) { int n = cfg.optInt("check", -1); return n == 15 ? -1 : n; }
+
     static boolean shouldRun(Context c) {
         return devices(load(c)).length() > 0 && Compat.canUseBluetooth(c);
     }

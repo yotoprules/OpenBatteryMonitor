@@ -160,7 +160,14 @@ public class MainActivity extends Activity implements Data.Listener {
         if (!data.demo()) Config.prefs(this).edit().putString("last", id).apply();
     }
 
+    /** Only while this window is showing; Android sees to that. */
+    private void keepOn() {
+        int f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        getWindow().setFlags(cfg.awake ? f : 0, f);
+    }
+
     void save() {
+        keepOn();
         maps.server.allowed = cfg.map;
         data.saveConfig(cfg.json());
         live = data.states();
@@ -212,6 +219,7 @@ public class MainActivity extends Activity implements Data.Listener {
     void chrome() {
         boolean dark = cfg.theme.equals("dark") || !cfg.theme.equals("light") && Ui.systemDark(this);
         u = new Ui(this, dark);
+        keepOn();
         fmt = new Fmt(this, cfg);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(u.page));
         getWindow().setStatusBarColor(0); // the title bar's colours run up behind the clock

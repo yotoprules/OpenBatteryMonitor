@@ -30,7 +30,7 @@ interface Data {
         Found(String id, String name, int rssi, boolean likely) { this.id = id; this.name = name; this.rssi = rssi; this.likely = likely; }
     }
 
-    final class Env { boolean bt, btPerm, note, loc, locAlways, locOff; int sdk; }
+    final class Env { boolean bt, btPerm, note, loc, locAlways, locOff, exempt; int sdk; }
 
     /** News for the screens, always on the main thread. */
     interface Listener {

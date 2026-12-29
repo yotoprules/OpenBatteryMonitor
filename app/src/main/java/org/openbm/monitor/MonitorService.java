@@ -150,7 +150,7 @@ public class MonitorService extends Service {
             goForeground();
             if (came) for (Monitor m : monitors.values()) {
                 m.checked = m.still = false;
-                m.drops = 0;
+                m.drops = m.missed = 0;
                 if (now() - m.lastSync > 5 * 60000) m.sync(false);
             }
         } else if (!background()) {
@@ -225,13 +225,15 @@ public class MonitorService extends Service {
      * being recorded, or when the settings say so. An alarm starts each check, because timers stop while the phone sleeps.
      */
     private static final long LOOK = 15000;
+    /** Connections to one monitor in one check. On the edge of its reach they can keep failing. */
+    private static final int TRIES = 2;
     private boolean checking, armed;
-    private long scanUntil, linger, lastCheck;
+    private long scanUntil, linger, lastCheck, next;
     private int idle; // checks in a row, started by movement, that found nothing
 
     private boolean background() { return cfg.optBoolean("background", true); }
     /** Milliseconds between checks; 0 to stay connected. */
-    private long every() { return Math.max(0, cfg.optInt("check", 15)) * 60000L; }
+    private long every() { return Config.look(cfg) * 60000L; }
 
     void check(String why) {
         if (ended || visible || checking || !background()) return;
@@ -245,6 +247,7 @@ public class MonitorService extends Service {
         scanUntil = lastCheck + LOOK;
         for (Monitor m : monitors.values()) {
             m.checked = false;
+            m.tries = 0;
             if (m.link.state == Link.ON) { m.since = lastCheck; m.lives = 0; }
         }
         restartScan = true;
@@ -260,7 +263,7 @@ public class MonitorService extends Service {
             boolean busy = false, holding = false;
             for (Monitor m : new ArrayList<Monitor>(monitors.values())) {
                 if (!m.wanted || m.checked) continue;
-                if (m.link.state == Link.OFF) busy |= checking && now < scanUntil;
+                if (m.link.state == Link.OFF) busy |= checking && now < scanUntil && m.tries < TRIES;
                 else if (m.link.state == Link.CONNECTING) busy = true;
                 else if (m.hold()) holding = true;
                 else if (now < linger || !m.satisfied(now)) busy = true;
@@ -276,6 +279,7 @@ public class MonitorService extends Service {
         boolean found = false;
         for (Monitor m : monitors.values()) {
             found |= m.checked || m.link.state == Link.ON;
+            m.missed = m.checked || m.link.state == Link.ON ? 0 : m.missed + 1;
             // Lost and not found again: the waits grow until they reach the usual one.
             if (m.wanted && !m.checked && m.link.state == Link.OFF && m.drops > 0 && backoff(++m.drops) >= usual()) m.drops = 0;
         }
@@ -290,10 +294,19 @@ public class MonitorService extends Service {
     private long usual() { return every() == 0 ? 5 * 60000L : every(); }
     private static long backoff(int drops) { return 60000L << Math.min(10, Math.max(0, drops - 2)); }
 
+    private static final long AWAY = 10 * 60000L;
+
     private long pause() {
         long p = usual();
-        for (Monitor m : monitors.values()) if (m.wanted && m.drops > 0) p = Math.min(p, backoff(m.drops));
-        return p;
+        boolean away = true;
+        int missed = 99;
+        for (Monitor m : monitors.values()) if (m.wanted) {
+            if (m.drops > 0) p = Math.min(p, backoff(m.drops));
+            missed = Math.min(missed, m.missed);
+            away &= m.missed > 2 && m.drops == 0;
+        }
+        // Searching costs the most, so with nothing in reach the waits grow, up to ten minutes.
+        return away && every() != 0 ? Math.max(p, Math.min(AWAY, p << Math.min(8, missed - 2))) : p;
     }
 
     private PendingIntent alarmIntent() {
@@ -303,7 +316,17 @@ public class MonitorService extends Service {
 
     private void schedule(long ms) {
         if (ended || visible || !background()) return;
-        clock.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, alarmIntent());
+        next = SystemClock.elapsedRealtime() + ms;
+        // Without the exemption from battery optimisation Android may be late, and allows few of these an hour while it sleeps.
+        if (((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName())) {
+            try {
+                clock.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, next, alarmIntent());
+                return;
+            } catch (SecurityException e) {
+                log("exact alarm refused");
+            }
+        }
+        clock.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, next, alarmIntent());
     }
 
     private void stopChecks() {
@@ -319,7 +342,9 @@ public class MonitorService extends Service {
 
     /** To catch the start of a drive for its route, the phone's own motion detector brings the next check forward. */
     private void watchMovement() {
-        if (armed || !wantsGps()) return;
+        boolean away = false; // moving may bring the monitor back within reach
+        for (Monitor m : monitors.values()) away |= m.wanted && m.missed > 2;
+        if (armed || !wantsGps() && !away) return;
         SensorManager s = (SensorManager) getSystemService(SENSOR_SERVICE);
         Sensor motion = s == null ? null : s.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);
         armed = motion != null && s.requestTriggerSensor(movement, motion);
@@ -333,7 +358,7 @@ public class MonitorService extends Service {
             // Further apart while walking about with no monitor near
             long wait = lastCheck + Math.min(6, 3 + idle) * 60000L - now();
             if (wait <= 0) check("moving");
-            else schedule(Math.min(wait, pause()));
+            else if (SystemClock.elapsedRealtime() + wait < next) schedule(wait);
         }
     };
 
@@ -385,7 +410,7 @@ public class MonitorService extends Service {
         boolean busy = false;
         for (Monitor m : monitors.values()) {
             if (m.link.state == Link.CONNECTING) busy = true;
-            if (m.wanted && m.link.state == Link.OFF && (visible || !m.checked)) f.add(new ScanFilter.Builder().setDeviceAddress(m.id).build());
+            if (m.wanted && m.link.state == Link.OFF && (visible || !m.checked && m.tries < TRIES)) f.add(new ScanFilter.Builder().setDeviceAddress(m.id).build());
         }
         if (!visible && !(checking && now() < scanUntil)) f.clear();
         if (busy || f.isEmpty()) { stopScan(); return; }
@@ -444,7 +469,7 @@ public class MonitorService extends Service {
         int got, expect;
         // For checks in the background: done with this time, on charge without moving, readings and failures so far
         boolean checked, still;
-        int lives, drops;
+        int lives, drops, missed, tries;
         long since;
 
         Monitor(String id) {
@@ -488,7 +513,7 @@ public class MonitorService extends Service {
         void rest() {
             still |= running && wantsGps(); // the engine seems on but the car does not move: a charger, most likely
             checked = true;
-            drops = 0;
+            drops = missed = 0;
             link.close("rest");
         }
 
@@ -563,7 +588,9 @@ public class MonitorService extends Service {
                 sendType();
                 since = now;
                 lives = 0;
-                scanUntil = Math.max(scanUntil, now + 10000); // the others get their turn
+                for (Monitor m : monitors.values()) if (m != this && m.wanted && !m.checked && m.link.state == Link.OFF) {
+                    scanUntil = Math.max(scanUntil, now + 10000); // the others get their turn
+                }
             }
             if (l.state == Link.OFF) {
                 // The phone usually leaves the car soon after the engine stops.
@@ -572,6 +599,7 @@ public class MonitorService extends Service {
                 if (!visible && wanted && !checked) {
                     if (since > 0 && now - since > 5 * 60000) drops = 0;
                     drops++;
+                    tries++;
                     // Lost while staying connected: look again at once the first time, then after growing waits.
                     if (!checking && drops == 1) h.post(new Runnable() { @Override public void run() { check("link lost"); } });
                     else if (!checking) schedule(pause());

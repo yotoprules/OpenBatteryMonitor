@@ -380,12 +380,30 @@ public class ScreensTest {
         a.phone().push("state", "{\"id\":\"" + REAL + "\",\"link\":2,\"t\":" + System.currentTimeMillis() + ",\"v\":12.88,\"soc\":100,\"temp\":-128,\"model\":2}"); settle();
         has("12.88 V"); shot("40-bm2"); tap("Cranking test"); has("Not available for the BM2"); tapLabel("Back");
         tab("History"); has("Day"); hasNot("Temperature");
-        tab("Settings"); has("GNU GPL"); has("Look at the battery every"); pick("Look at the battery every", "Always"); assertEquals(0, a.cfg.check); pick("Look at the battery every", "30 min"); assertEquals(30, a.cfg.check); shot("41-settings");
+        tab("Settings"); has("GNU GPL"); shot("41-settings");
         tap("Old"); has("Monitor: BM2"); hasNot("Battery type"); hasNot("Colder than"); shot("42-edit-bm2"); tapLabel("Back");
         tap("New"); has("works out which monitor"); hasNot("Battery type"); box("Name").setText("Third");
         a.phone().push("state", "{\"id\":\"50:54:7B:12:34:57\",\"link\":2,\"model\":6}"); settle();
         assertEquals("kept what was typed", "Third", box("Name").getText().toString()); has("Monitor: BM200 / BM6"); hasNot("24 V"); shot("43-edit-bm6");
         pick("Battery type", "AGM"); tap("Save"); assertEquals(2, a.cfg.device("50:54:7B:12:34:57").code); assertEquals(6, a.cfg.device("50:54:7B:12:34:57").model);
+    }
+
+    static int look(String more) throws Exception { return org.openbm.monitor.Config.look(new JSONObject("{\"v\":2" + more + "}")); }
+
+    @Test public void howOftenAndScreenOn() throws Exception {
+        assertEquals("new", 5, look("")); assertEquals("1.5's own default", 5, look(",\"check\":15"));
+        assertEquals("chosen in 1.5", 30, look(",\"check\":30")); assertEquals("always in 1.5", 0, look(",\"check\":0"));
+        assertEquals(0, look(",\"check\":30,\"look\":7,\"always\":true")); assertEquals(7, look(",\"check\":0,\"look\":7,\"always\":false"));
+        assertEquals(60, look(",\"look\":999")); assertEquals(1, look(",\"look\":0"));
+        demo(); tab("Settings"); assertEquals("5", box("Minutes between").getText().toString());
+        box("Minutes between").setText("17"); pass(1000); assertEquals(17, a.cfg.look); assertEquals(17, Settings.from(a.data.config()).look);
+        box("Minutes between").setText(""); pass(1000); assertEquals("empty while typing", 17, a.cfg.look);
+        box("Minutes between").setText("75"); tab("Battery"); tab("Settings"); assertEquals("60", box("Minutes between").getText().toString());
+        flip("Always stay connected"); pass(400); hasNot("Look at the battery every"); assertTrue(a.cfg.always); flip("Always stay connected"); pass(400); has("Look at the battery every"); assertEquals(60, a.cfg.look);
+        int f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        assertEquals(0, a.getWindow().getAttributes().flags & f); flip("Keep the screen on"); assertEquals(f, a.getWindow().getAttributes().flags & f);
+        tap("Dark"); assertEquals("after redrawing", f, a.getWindow().getAttributes().flags & f); tab("Battery"); assertEquals(f, a.getWindow().getAttributes().flags & f);
+        tab("Settings"); shot("44-look"); flip("Keep the screen on"); assertEquals(0, a.getWindow().getAttributes().flags & f);
     }
 
     @Test public void firstRunWithoutPermission() throws IOException {

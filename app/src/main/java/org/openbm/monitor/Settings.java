@@ -11,8 +11,9 @@ import java.util.List;
 final class Settings {
     String temp = "C", theme = "auto", currency = "£", dist = "km";
     boolean background = true, gps, map = true, migrated;
-    /** Minutes between looks at the batteries while the app is closed; 0 stays connected. */
-    int check = 15;
+    /** Minutes between looks at the batteries while the app is closed, unless it is always connected. */
+    int look = Config.LOOK;
+    boolean always, awake;
     final List<Device> devices = new ArrayList<>();
 
     static Settings from(String json) {
@@ -24,7 +25,9 @@ final class Settings {
         s.currency = o.optString("currency", s.currency);
         s.dist = o.optString("dist", s.dist);
         s.background = o.optBoolean("background", true);
-        s.check = o.optInt("check", 15);
+        s.look = Config.minutes(o);
+        s.always = Config.look(o) == 0;
+        s.awake = o.optBoolean("awake");
         s.gps = o.optBoolean("gps");
         s.map = o.optBoolean("map", true);
         JSONArray a = Config.devices(o);
@@ -43,7 +46,7 @@ final class Settings {
             JSONArray a = new JSONArray();
             for (Device d : devices) a.put(d.json());
             return new JSONObject().put("v", 2).put("temp", temp).put("theme", theme).put("currency", currency).put("dist", dist)
-                    .put("background", background).put("check", check).put("gps", gps).put("map", map).put("devices", a).toString();
+                    .put("background", background).put("look", look).put("always", always).put("awake", awake).put("gps", gps).put("map", map).put("devices", a).toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

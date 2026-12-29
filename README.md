@@ -22,6 +22,7 @@ OpenBatteryMonitor is not made or supported by Ancel. It has been used with one 
 - Sets the battery type, or your own voltage table for lead-acid and lithium
 - Watches several batteries
 - Checks the battery every so often while it is closed, to go easy on your phone's battery
+- Can keep the screen on while it is open
 - Has a light and a dark theme, km or miles, and Celsius or Fahrenheit
 - Has a demo, so you can look around without a monitor
 
@@ -62,7 +63,7 @@ OpenBM doesn't update itself. To update, install a newer release over it. Your b
 
 - **Alarms**: allow notifications, and set the limits with the pencil at the top of the battery screen.
 - **Routes and parking**: turn on **Record routes and parking** in the settings. It is off until you do.
-- **Checks while the app is closed**: every 15 minutes, unless you choose another time under **Look at the battery every** in the settings.
+- **Checks while the app is closed**: every 5 minutes, unless you choose another time from 1 to 60 minutes in the settings, or **Always stay connected**. For checks that are on time while your phone sleeps, exempt OpenBM under **Battery optimisation**.
 - **If your phone keeps stopping it**: exempt OpenBM under **Battery optimisation** in the settings.
 
 To use the Ancel app again, choose **Release the connection** on the battery screen first.
