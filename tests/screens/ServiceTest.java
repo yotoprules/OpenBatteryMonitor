@@ -91,6 +91,8 @@ public class ServiceTest {
     }
 
     byte[] seen;
+    int saved;
+    long lastSaved() { return Config.prefs(app).getLong("sync2_" + ID, 0); }
     void talk() {
         byte[] w = shadowOf(up).getLatestWrittenBytes();
         if (w != null && w.length == 16 && w != seen) {
@@ -102,6 +104,11 @@ public class ServiceTest {
             if (c.startsWith("d15507")) reply("d15507ff000000000000000000000000");
             if (c.startsWith("d15505")) { historyAsked++; reply("d1550500010000000000000000000000"); reply("53b620f0000000000000000000000000"); reply("fffefe00000000000000000000000000"); }
             if (c.startsWith("d15507")) next = SystemClock.elapsedRealtime() + 1000;
+        }
+        // Saving takes real time, while an hour here takes a moment
+        if (historyAsked > saved && replies.isEmpty() && up != null) {
+            saved = historyAsked;
+            for (int i = 0; i < 300 && lastSaved() < MonitorService.now() - 60000; i++) { try { Thread.sleep(10); } catch (InterruptedException e) {} shadowOf(Looper.getMainLooper()).idle(); }
         }
         if (next != 0 && SystemClock.elapsedRealtime() >= next) { next += 1000; reply(reading); }
         while (up != null && !replies.isEmpty()) {
@@ -117,7 +124,7 @@ public class ServiceTest {
         replies.add(Proto.encrypt(b));
     }
     void lose() { drops++; near = false; shadowOf(dev).simulateGattConnectionChange(8, BluetoothProfile.STATE_DISCONNECTED); up = null; shadowOf(Looper.getMainLooper()).idle(); }
-    void zero() { connections = 0; searched = connected = 0; historyAsked = 0; sent.clear(); }
+    void zero() { connections = 0; searched = connected = 0; historyAsked = saved = 0; sent.clear(); }
     String notice(String channelText) {
         for (Notification n : shadowOf((NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE)).getAllNotifications())
             if ((n.extras.getString("android.title") + "").contains(channelText)) return n.extras.getString("android.title") + "|" + n.extras.getCharSequence("android.text");

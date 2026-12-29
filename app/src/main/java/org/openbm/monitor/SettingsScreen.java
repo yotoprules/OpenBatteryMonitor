@@ -64,7 +64,6 @@ final class SettingsScreen extends Screen {
             a.save();
             a.restyle();
         });
-        u.toggle(c, "Keep the screen on", "While OpenBM is open", s.awake, v -> { s.awake = v; a.save(); });
         label(c, "Distance and fuel");
         u.choice(c, new String[]{"km", "mi"}, new String[]{"km, L/100 km", "Miles, mpg"}, s.dist, v -> { s.dist = v; a.save(); });
         label(c, "Temperature");
@@ -82,6 +81,8 @@ final class SettingsScreen extends Screen {
             }
         });
 
+        u.toggle(u.list(body), "Keep the screen on", "While OpenBM is open", s.awake, v -> { s.awake = v; a.save(); });
+
         u.section(body, "Help");
         c = u.list(body);
         u.item(c, "Save diagnostic log", "Raw messages to and from the monitor, for fixing problems. Includes its Bluetooth address.",
@@ -95,6 +96,7 @@ final class SettingsScreen extends Screen {
     private void every(Ui u, LinearLayout c, Settings s) {
         LinearLayout r = u.item(c, "Look at the battery every", "While the app is closed, from 1 to 60 minutes. In between, Bluetooth rests. A short time warns you sooner but uses more of your phone's battery.", null);
         EditText box = u.number(r, "Minutes between looks", "" + s.look, "min");
+        u.margin(box, 10, 0, 0, 0);
         box.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         box.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});
         final Runnable later = a::save;
