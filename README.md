@@ -6,7 +6,7 @@ An open source Android app for the Ancel BM300 Pro (BM7), the small Bluetooth mo
 
 ![Three screens of the app: the battery's charge, voltage and temperature, a week of voltage history, and trips with a map](docs/images/overview.png)
 
-OpenBatteryMonitor is not made or supported by Ancel. It has been used with one BM300 Pro, on firmware 2.2. On your phone it is called **OpenBM**, so that the name fits on the home screen.
+OpenBatteryMonitor is not made or supported by Ancel. It has been used with one BM300 Pro, on firmware 2.2. The BM200, BM6 and BM2 should work too, but nobody has tried them yet. On your phone it is called **OpenBM**, so that the name fits on the home screen.
 
 ## What it does
 
@@ -21,6 +21,7 @@ OpenBatteryMonitor is not made or supported by Ancel. It has been used with one 
 - Exports history and trips as CSV, and routes as GPX
 - Sets the battery type, or your own voltage table for lead-acid and lithium
 - Watches several batteries
+- Checks the battery every so often while it is closed, to go easy on your phone's battery
 - Has a light and a dark theme, km or miles, and Celsius or Fahrenheit
 - Has a demo, so you can look around without a monitor
 
@@ -38,7 +39,7 @@ The pictures show version 1.4.1 with its built-in demo. The batteries, trips and
 
 ## Setup guide
 
-You need an Ancel BM300 Pro, and a phone or tablet with Android 8 or newer and Bluetooth.
+You need one of the [supported monitors](#supported-monitors), and a phone or tablet with Android 8 or newer and Bluetooth.
 
 ### 1. Fit the monitor
 
@@ -61,13 +62,24 @@ OpenBM doesn't update itself. To update, install a newer release over it. Your b
 
 - **Alarms**: allow notifications, and set the limits with the pencil at the top of the battery screen.
 - **Routes and parking**: turn on **Record routes and parking** in the settings. It is off until you do.
+- **Checks while the app is closed**: every 15 minutes, unless you choose another time under **Look at the battery every** in the settings.
 - **If your phone keeps stopping it**: exempt OpenBM under **Battery optimisation** in the settings.
 
 To use the Ancel app again, choose **Release the connection** on the battery screen first.
 
+## Supported monitors
+
+| Monitor | What works | Tried on a real one |
+|---|---|---|
+| Ancel BM300 Pro, BM7 | Everything | Yes |
+| Ancel BM200, QuickLynks BM6, Sealey BT2020 | Everything, for 12 V batteries only | Not yet |
+| QuickLynks BM2 | Voltage, charge and voltage history. No temperature, engine starts or battery type | Not yet |
+
+Ancel's jump starters, such as the BS400, are left out on purpose, because one of their commands starts an engine. For the BM3 no description of how it talks was found. More is in [docs/other-monitors.md](docs/other-monitors.md). If you have one of the untried monitors, please [say how it goes](https://github.com/yotoprules/OpenBatteryMonitor/issues).
+
 ## What has been tested
 
-Tried on one real BM300 Pro on 28 December 2026. "Ancel app" means that the command was read from version 1.1.12 of the official app. No code was taken from it.
+This is about the BM300 Pro. Tried on a real one on 28 and 29 December 2026. "Ancel app" means that the command was read from version 1.1.12 of the official app. No code was taken from it.
 
 | Part | Basis |
 |---|---|
@@ -79,10 +91,10 @@ Tried on one real BM300 Pro on 28 December 2026. "Ancel app" means that the comm
 
 ## Good to know
 
-- Only the BM300 Pro is supported.
 - Bluetooth only reaches a few metres to a few rooms. Live readings and alarms need your phone near the battery. The history catches up when you come back.
+- With the app closed, an alarm can come as late as the time between two checks, or a little more. A recorded route can miss its first minutes. More is in [docs/background.md](docs/background.md).
 - OpenBM can't update the monitor's firmware, because a failed update could ruin it. It also never sends the command that locks or unlocks a monitor.
-- It sets the monitor's clock each time it connects.
+- It sets the BM300 Pro's clock each time it connects.
 - The battery type is saved in the monitor. The Ancel app sets its own choice again whenever it connects.
 - The monitor doesn't run engine start and charging tests on 6 V batteries.
 - The monitor spots trips by voltage, so a mains charger can show up as one.
@@ -104,6 +116,8 @@ If your phone's own backup is on, Android may include the app's data in it.
 | Notifications | Alarms and battery updates |
 | Internet | The map |
 
+It also keeps the phone awake for the few seconds that a check takes.
+
 ## Reporting a problem
 
 [Open an issue](https://github.com/yotoprules/OpenBatteryMonitor/issues) and say what you did, what happened, your phone, its Android version and the monitor's firmware version, which is on the battery screen. **Save diagnostic log** in the settings helps a lot. The log includes your monitor's Bluetooth address, so remove that before you post it.
@@ -121,6 +135,7 @@ The screens are native Android views in Java. The only library is ZXing, for bar
 | File | |
 |---|---|
 | `Proto`, `Session`, `AlarmEngine` | the protocol and logic, in plain Java |
+| `Probe`, `SessionBm2` | telling the kinds of monitor apart, and the BM2's own protocol |
 | `Link` | one Bluetooth connection |
 | `MonitorService` | scanning, monitoring in the background, alarms and location |
 | `Store` | saved records, in SQLite |
@@ -131,7 +146,7 @@ The screens are native Android views in Java. The only library is ZXing, for bar
 | `Maps`, `MapTile`, `MapBox` | the map |
 | `ScanActivity`, `CodeReader` | barcode scanning |
 
-More is in [docs/protocol.md](docs/protocol.md), about how the monitor talks, and [docs/map.md](docs/map.md), about the map's source and its limits.
+More is in [docs/protocol.md](docs/protocol.md), about how the monitor talks, [docs/other-monitors.md](docs/other-monitors.md), [docs/background.md](docs/background.md), and [docs/map.md](docs/map.md), about the map's source and its limits.
 
 ### Releasing a version
 
@@ -143,7 +158,7 @@ GitHub then builds the app from this source, checks that the result holds the sa
 
 ## Credits
 
-The protocol was worked out with the help of what these projects published: [bm7-battery-monitor](https://github.com/slydiman/bm7-battery-monitor), [bmgateway](https://github.com/marcomc/bmgateway), [bm6-ble-protocol](https://github.com/antonkostryukov/bm6-ble-protocol), [bm6-pro](https://github.com/ilVolpi/bm6-pro) and [zm6-battery-monitor](https://github.com/caduaraxa/zm6-battery-monitor). No code was copied from them.
+The protocol was worked out with the help of what these projects published: [bm7-battery-monitor](https://github.com/slydiman/bm7-battery-monitor), [bmgateway](https://github.com/marcomc/bmgateway), [bm6-ble-protocol](https://github.com/antonkostryukov/bm6-ble-protocol), [bm6-pro](https://github.com/ilVolpi/bm6-pro), [zm6-battery-monitor](https://github.com/caduaraxa/zm6-battery-monitor), [vehicle-ble-monitor](https://github.com/thatchmanai/vehicle-ble-monitor), [batmon-ha](https://github.com/fl4p/batmon-ha), [bm2-battery-monitor](https://github.com/KrystianD/bm2-battery-monitor) and [haxrob's BM2 notes](https://haxrob.net/bm2/bm2-reversing-the-ble-protocol-of-the-bm2-battery-monitor/). No code was copied from them.
 
 ## Licence
 
