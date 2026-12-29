@@ -19,6 +19,8 @@ abstract class Screen {
 
     void state(Live s) {}
     void changed() {}
+    /** It is now known which kind of monitor this battery has. */
+    void identified(Device d) {}
     void found(Data.Found f) {}
     void history(String id) {}
     void crank(String id) {}

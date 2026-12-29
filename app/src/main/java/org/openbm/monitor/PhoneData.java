@@ -108,7 +108,8 @@ final class PhoneData implements Data, MonitorService.Ui {
             @Override public void onScanResult(int t, ScanResult r) {
                 String name = r.getScanRecord() == null ? null : r.getScanRecord().getDeviceName();
                 List<ParcelUuid> u = r.getScanRecord() == null ? null : r.getScanRecord().getServiceUuids();
-                boolean likely = name != null && (name.startsWith("BM300") || name.startsWith("BM7"))
+                if (name != null && Proto.jumpStarter(name)) return;
+                boolean likely = name != null && Proto.monitorName(name)
                         || u != null && u.contains(new ParcelUuid(Link.SERVICE));
                 Found f = new Found(r.getDevice().getAddress(), name == null ? "" : name, r.getRssi(), likely);
                 h.post(() -> { if (finder != null) out.found(f); });
@@ -137,6 +138,6 @@ final class PhoneData implements Data, MonitorService.Ui {
 
     @Override public void forget(String id) {
         Store.get(c).forget(id);
-        Config.prefs(c).edit().remove("sync2_" + id).remove("type_" + id).apply();
+        Config.prefs(c).edit().remove("sync2_" + id).remove("type_" + id).remove("model_" + id).apply();
     }
 }

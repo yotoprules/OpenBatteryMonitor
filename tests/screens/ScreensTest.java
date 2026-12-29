@@ -374,15 +374,29 @@ public class ScreensTest {
         shadowOf(a).receiveResult(i.intent, -1, new Intent().setData(u)); settle(); assertEquals("Saved", toast());
     }
 
+    @Test public void otherMonitors() throws IOException {
+        String two = "{\"v\":2,\"devices\":[{\"id\":\"" + REAL + "\",\"name\":\"Old\",\"model\":2},{\"id\":\"50:54:7B:12:34:57\",\"name\":\"New\",\"model\":0}]}";
+        start(two); MonitorService.ui = null;
+        a.phone().push("state", "{\"id\":\"" + REAL + "\",\"link\":2,\"t\":" + System.currentTimeMillis() + ",\"v\":12.88,\"soc\":100,\"temp\":-128,\"model\":2}"); settle();
+        has("12.88 V"); shot("40-bm2"); tap("Cranking test"); has("Not available for the BM2"); tapLabel("Back");
+        tab("History"); has("Day"); hasNot("Temperature");
+        tab("Settings"); has("GNU GPL"); has("Look at the battery every"); pick("Look at the battery every", "Always"); assertEquals(0, a.cfg.check); pick("Look at the battery every", "30 min"); assertEquals(30, a.cfg.check); shot("41-settings");
+        tap("Old"); has("Monitor: BM2"); hasNot("Battery type"); hasNot("Colder than"); shot("42-edit-bm2"); tapLabel("Back");
+        tap("New"); has("works out which monitor"); hasNot("Battery type"); box("Name").setText("Third");
+        a.phone().push("state", "{\"id\":\"50:54:7B:12:34:57\",\"link\":2,\"model\":6}"); settle();
+        assertEquals("kept what was typed", "Third", box("Name").getText().toString()); has("Monitor: BM200 / BM6"); hasNot("24 V"); shot("43-edit-bm6");
+        pick("Battery type", "AGM"); tap("Save"); assertEquals(2, a.cfg.device("50:54:7B:12:34:57").code); assertEquals(6, a.cfg.device("50:54:7B:12:34:57").model);
+    }
+
     @Test public void firstRunWithoutPermission() throws IOException {
-        start(null); has("Connect your BM300 Pro"); shot("31-first-run"); tap("Find my monitor"); has("OpenBM needs permission to use Bluetooth."); shot("32-permission"); tap("Allow");
+        start(null); has("Connect your battery monitor"); shot("31-first-run"); tap("Find my monitor"); has("OpenBM needs permission to use Bluetooth."); shot("32-permission"); tap("Allow");
         assertTrue(Arrays.asList(shadowOf(a).getLastRequestedPermission().requestedPermissions).contains("android.permission.BLUETOOTH_SCAN"));
         tapLabel("Back"); for (String t : new String[]{"History", "Trips", "Find car"}) { tab(t); has("No battery added yet"); }
     }
 
     /** All tests, or only the ones named. */
     public static void main(String[] only) {
-        org.junit.runner.Request r = org.junit.runner.Request.aClass(ScreensTest.class);
+        org.junit.runner.Request r = org.junit.runner.Request.classes(ScreensTest.class, ServiceTest.class);
         if (only.length > 0) r = r.filterWith(new org.junit.runner.manipulation.Filter() {
             @Override public boolean shouldRun(org.junit.runner.Description d) {
                 if (d.getMethodName() == null) return true;

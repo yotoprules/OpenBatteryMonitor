@@ -17,6 +17,8 @@ final class Device {
             "Custom lead-acid", "Custom lithium"};
 
     String id, name, type = "monitor", method = "volt", use = "car";
+    /** Proto.BM7 and so on; UNKNOWN until the first connection. */
+    int model = Proto.BM7;
     int volts = 12, code, delay = 30, repeat = 60, every;
     double[] table;
     boolean connect = true, crank = true;
@@ -38,6 +40,7 @@ final class Device {
 
     static Device from(JSONObject o) {
         Device d = new Device(o.optString("id"), o.optString("name", o.optString("id")), o.optInt("volts", 12));
+        d.model = o.optInt("model", Proto.BM7); // the only kind before 1.5
         d.type = o.optString("type", "monitor");
         d.method = o.optString("method", "volt");
         d.use = o.optString("use", "car");
@@ -74,7 +77,7 @@ final class Device {
             for (Map.Entry<String, Limit> e : limits.entrySet()) {
                 a.put(e.getKey(), new JSONObject().put("on", e.getValue().on).put("val", e.getValue().val));
             }
-            JSONObject o = new JSONObject().put("id", id).put("name", name).put("volts", volts).put("type", type)
+            JSONObject o = new JSONObject().put("id", id).put("name", name).put("model", model).put("volts", volts).put("type", type)
                     .put("method", method).put("use", use).put("connect", connect).put("fuel", fuel).put("price", price)
                     .put("code", code).put("typeRev", typeRev).put("alarms", a);
             if (table != null) {
@@ -122,6 +125,8 @@ final class Device {
         boolean volt = !method.equals("smart");
         int k = type.equals("agm") ? 2 : type.equals("leadc") ? (volt ? 4 : 3) : type.equals("li") ? 5
                 : type.equals("lic") ? (volt ? 7 : 6) : 1;
+        // The BM6 is for 12 V only and has no other uses
+        if (model == Proto.BM6) return k;
         return (volts == 6 ? 1 : volts == 24 ? 3 : 2) * 16 + k + (use.equals("store") ? 7 : 0);
     }
 

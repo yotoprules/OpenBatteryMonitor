@@ -10,6 +10,8 @@ import android.widget.LinearLayout;
 final class SettingsScreen extends Screen {
     /** The currency symbol when the screen opened. */
     private final String money;
+    private static final int[] CHECK = {5, 15, 30, 60, 0};
+    private static final String[] CHECK_NAMES = {"5 min", "15 min", "30 min", "1 hour", "Always"};
 
     SettingsScreen(MainActivity a) { super(a); money = a.cfg.currency; }
     @Override int tab() { return 4; }
@@ -27,7 +29,14 @@ final class SettingsScreen extends Screen {
         c = u.list(body);
         u.toggle(c, "Keep monitoring in the background", "Needed for alarms while the app is closed. The monitor keeps its own history either way.",
                 s.background, v -> { s.background = v; a.save(); });
-        u.toggle(c, "Record routes and parking", "Uses location while the engine runs. The record stays on this phone.", s.gps, v -> {
+        LinearLayout often = u.item(c, "Look at the battery every", "While the app is closed. In between, Bluetooth rests to save your phone's battery. Always stays connected, which uses the most.", null);
+        int at = 1;
+        for (int i = 0; i < CHECK.length; i++) if (CHECK[i] == s.check) at = i;
+        LinearLayout hold = u.column();
+        often.addView(hold, Ui.size(u.dp(124), Ui.WRAP));
+        u.margin(hold, 8, 0, 0, 0);
+        u.margin((android.view.View) u.drop(hold, "Look at the battery every", CHECK_NAMES, at, u.page, i -> { s.check = CHECK[i]; a.save(); }).getParent(), 0, 0, 0, 0);
+        u.toggle(c, "Record routes and parking", "Uses location while the engine runs. The record stays on this phone. The first minutes of a drive can be missing if the app is closed.", s.gps, v -> {
             s.gps = v;
             a.save();
             if (v && !a.env.loc) a.ask("location");
@@ -77,8 +86,10 @@ final class SettingsScreen extends Screen {
         c = u.list(body);
         u.item(c, "Save diagnostic log", "Raw messages to and from the monitor, for fixing problems. Includes its Bluetooth address.",
                 () -> a.saveFile("OpenBM-log.txt", "text/plain", MonitorService.logText()));
+        u.item(c, "Source code and licence", "Based on OpenBatteryMonitor by yotoprules. Free software under the GNU GPL version 3 with a credit term, without warranty.",
+                () -> a.launch(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/yotoprules/OpenBatteryMonitor"))));
         if (!a.data.demo()) u.item(c, "Try the demo", "Look around with made-up batteries", () -> a.boot(true));
-        u.small(body, "OpenBM " + a.version() + ". An unofficial app, not made or supported by Ancel. Only the map uses the internet. Maps by OpenFreeMap, © OpenMapTiles, data from OpenStreetMap and its contributors (openstreetmap.org/copyright). Built on protocol work published by slydiman, bmgateway, antonkostryukov, bm6-pro and zm6-battery-monitor. Barcode reading by ZXing (Apache 2.0).");
+        u.small(body, "OpenBM " + a.version() + ". An unofficial app, not made or supported by Ancel. Only the map uses the internet. Maps by OpenFreeMap, © OpenMapTiles, data from OpenStreetMap and its contributors (openstreetmap.org/copyright). Built on protocol work published by slydiman, bmgateway, antonkostryukov, bm6-pro, zm6-battery-monitor, KrystianD, haxrob and batmon-ha. Barcode reading by ZXing (Apache 2.0).");
     }
 
     private void label(LinearLayout c, String s) { a.u.margin(a.u.text(c, s, 14, a.u.soft), 0, 0, 0, 4); }

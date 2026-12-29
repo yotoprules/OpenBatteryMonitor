@@ -31,7 +31,7 @@ final class BatteriesScreen extends Screen {
         battery = null;
         if (a.cfg.devices.isEmpty()) {
             LinearLayout c = u.card(a.begin("Battery", null));
-            u.heading(c, "Connect your BM300 Pro");
+            u.heading(c, "Connect your battery monitor");
             u.para(c, "Stay within a few metres of the battery, and close the Ancel app first. The monitor only talks to one app at a time.");
             u.button(c, "Find my monitor", true, this::add);
             u.margin(u.button(c, "Try the demo", false, () -> a.boot(true)), 0, 10, 0, 0);
@@ -141,7 +141,8 @@ final class BatteriesScreen extends Screen {
         volts.setText(big(has ? Fmt.f(s.v, 2) : "––", " V"));
         volts.setTextColor(has && s.st == 1 ? u.bad : u.chg);
         String t = has ? a.fmt.temp(s.temp) : "–– °" + a.cfg.temp;
-        temp.setText(big(t.substring(0, t.indexOf(' ')), t.substring(t.indexOf(' '))));
+        int gap = t.indexOf(' ') < 0 ? t.length() : t.indexOf(' ');
+        temp.setText(big(t.substring(0, gap), t.substring(gap)));
         for (View v : new View[]{battery, volts, temp}) v.setAlpha(fresh ? 1 : .5f);
         pending.setVisibility(s != null && s.typePending ? View.VISIBLE : View.GONE);
         bar.setVisibility(s != null && s.syncing ? View.VISIBLE : View.GONE);
@@ -156,7 +157,7 @@ final class BatteriesScreen extends Screen {
             chart.set(r, start, end);
         } else chart.set(r, null, null);
         details.removeAllViews();
-        u.figures(details, "Hard accelerations", has ? "" + s.acc : "–", "Hard braking", has ? "" + s.dec : "–",
+        u.figures(details, "Hard accelerations", has && d.model != Proto.BM2 ? "" + s.acc : "–", "Hard braking", has && d.model != Proto.BM2 ? "" + s.dec : "–",
                 "Signal", s != null && s.connected() && s.rssi != 0 ? s.rssi + " dBm" : "–");
         if (s != null && !s.fw.isEmpty()) u.margin(u.text(details, "Monitor firmware " + s.fw, 14, u.soft), 0, 12, 0, 0);
     }

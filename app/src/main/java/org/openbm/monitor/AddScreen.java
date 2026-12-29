@@ -52,7 +52,7 @@ final class AddScreen extends Screen {
         u.button(c, "Add by code", false, () -> {
             String s = CodeReader.serial(code.getText().toString().toUpperCase(Locale.ROOT).replaceAll("[^0-9A-Z]", ""));
             if (s == null) a.toast("The code should be 12 characters, using 0–9 and A–F.");
-            else a.added(s);
+            else a.added(s, Proto.UNKNOWN);
         });
         a.data.find(true);
     }
@@ -71,7 +71,7 @@ final class AddScreen extends Screen {
             if (!signals.get(f.id).getText().toString().equals(signal)) signals.get(f.id).setText(signal);
             return;
         }
-        LinearLayout r = u.item(f.likely ? near : others, f.name.isEmpty() ? "Battery monitor" : f.name, f.id, () -> a.added(f.id));
+        LinearLayout r = u.item(f.likely ? near : others, f.name.isEmpty() ? "Battery monitor" : f.name, f.id, () -> a.added(f.id, Proto.modelOf(f.name)));
         signals.put(f.id, u.margin(u.text(r, signal, 14, u.soft), 8, 0, 0, 0));
         if (f.likely) {
             near.setVisibility(View.VISIBLE);

@@ -23,13 +23,16 @@ public class ProtoTest {
     /** Behaves as the BM300 Pro captures and BM6 protocol notes describe. */
     static class Sim implements Session.Io {
         List<byte[]> store = new ArrayList<byte[]>(); // newest first
-        String crankHex; int dropChunk = -1; boolean noTrailer;
+        String crankHex; int dropChunk = -1; boolean noTrailer, shift;
         List<byte[]> out = new ArrayList<byte[]>();
         List<Proto.Live> lives = new ArrayList<Proto.Live>();
         List<Proto.Rec> hist; boolean complete; int failed, histReq, stalls, saved; List<String> sent = new ArrayList<String>(); Proto.Charge chg; Proto.Crank crank; String ver;
-        void tx(byte[] plain) { out.add(Proto.encrypt(plain)); }
+        int model = Proto.BM7, found = -1;
+        void tx(byte[] plain) { out.add(Proto.encrypt(plain, model)); }
+        public void identified(int m) { found = m; }
         public boolean write(byte[] d) {
-            byte[] c = Proto.decrypt(d);
+            byte[] c = Proto.decrypt(d, model);
+            if (model == Proto.BM6 && Proto.u8(c, 0) != 0xd1) return true; // made with another key
             sent.add(Proto.hex(c));
             switch (c[2]) {
                 case 1: tx(h("d1550102021125000000000000000000")); break;
@@ -42,14 +45,15 @@ public class ProtoTest {
                     break;
                 case 5:
                     histReq++;
-                    int cnt = Math.min(store.size(), Proto.u8(c, 6) << 16 | Proto.u16(c, 7));
+                    int at = Proto.u8(c, 3) << 16 | Proto.u16(c, 4), cnt = Math.min(store.size(), Proto.u8(c, 6) << 16 | Proto.u16(c, 7)) - at;
                     byte[] ack = Proto.command(5); ack[3] = (byte) (cnt >> 8); ack[4] = (byte) cnt; tx(ack);
                     for (int i = 0, k = 0; i < cnt; i += 40, k++) {
                         byte[] chunk = new byte[160];
-                        for (int j = 0; j < 40 && i + j < cnt; j++) System.arraycopy(store.get(i + j), 0, chunk, j * 4, 4);
+                        for (int j = 0; j < 40 && i + j < cnt; j++) System.arraycopy(store.get(at + i + j), 0, chunk, j * 4, 4);
                         if (k == dropChunk) { dropChunk = -1; continue; }
                         tx(chunk);
                     }
+                    if (shift) { shift = false; store.add(0, rec(12.99, 80, 1, 0)); }
                     if (noTrailer) break;
                     int L = cnt * 4 + 9; byte[] t = new byte[16];
                     t[0] = (byte) 0xff; t[1] = t[2] = (byte) 0xfe; t[3] = (byte) (L >> 16); t[4] = (byte) (L >> 8); t[5] = (byte) L; tx(t);
@@ -100,6 +104,73 @@ public class ProtoTest {
         eq(1, hits, "one answer");
     }
 
+    static void others(long now) {
+        // The BM6 by itself: readings, engine start age, history in pages, no clock command
+        Sim sim = new Sim(); sim.model = Proto.BM6;
+        for (int i = 0; i < 20000; i++) sim.store.add(rec(12 + (i % 97) / 100.0, 80, i % 7 - 3, 0));
+        StringBuilder c = new StringBuilder("d155030104390bf40c0cfffffe");
+        for (int i = 0; i < 352; i++) c.append(String.format("%03x", 1100 + i % 90));
+        c.append("fffefe"); while (c.length() % 32 != 0) c.append('0');
+        sim.crankHex = c.toString();
+        sim.shift = true; // a new record while the first page is on its way
+        Session s = Session.of(sim, Proto.BM6);
+        s.ready(now, Proto.MAX_RECORDS);
+        long t = run(s, sim, now, 25000);
+        eq(3, sim.histReq, "three pages"); eq(20000, sim.hist.size(), "joined without gaps or doubles");
+        for (int i = 1; i < 20000; i++) if (sim.hist.get(i).time - sim.hist.get(i - 1).time != 120000) throw new AssertionError("uneven at " + i);
+        eq(12.0, sim.hist.get(19999).volts, "newest"); eq(12 + (19999 % 97) / 100.0, sim.hist.get(0).volts, "oldest");
+        eq(10.81, sim.crank.volts, "BM6 crank"); eq(true, Math.abs(sim.crank.time - (now - 3084 * 120000L)) < 30000, "age");
+        for (String x : sim.sent) if (x.startsWith("d15509") || x.startsWith("d15502")) throw new AssertionError("sent " + x);
+        eq(false, s.busy(), "done");
+        eq(0, sim.lives.size(), "first readings skipped");
+        for (int i = 0; i < 6; i++) s.received(Proto.encrypt(h("d1550701020264058f00000000020000"), Proto.BM6), t);
+        eq(true, sim.lives.size() > 0, "then used"); eq(-2, sim.lives.get(0).temp, "BM6 temp");
+        s.ready(t, 0); sim.histReq = 0; run(s, sim, t, 9000); eq(0, sim.histReq, "no history when not wanted");
+
+        // Telling them apart
+        for (int m : new int[]{Proto.BM7, Proto.BM6}) {
+            Sim q = new Sim(); q.model = m;
+            if (m == Proto.BM7) q = new Sim() { public boolean write(byte[] d) { return Proto.u8(Proto.decrypt(d), 0) != 0xd1 || super.write(d); } };
+            Session p = Session.of(q, Proto.UNKNOWN);
+            p.ready(now, 100);
+            run(p, q, now, 20000);
+            eq(m, q.found, "found"); eq(1, q.sent.size(), "one question it understands");
+        }
+        Sim two = new Sim() { public boolean write(byte[] d) { throw new AssertionError("a BM2 is only listened to"); } };
+        Session p = Session.of(two, Proto.UNKNOWN); p.ready(now, 1);
+        for (int i = 0; i < 2; i++) p.received(Proto.encrypt(h("f550816400fa00000000000000000000"), Proto.BM2), now + i * 1000);
+        p.tick(now + 60000);
+        eq(Proto.BM2, two.found, "BM2 found");
+        Sim js = new Sim(); p = Session.of(js, Proto.UNKNOWN); p.ready(now, 1);
+        p.received(Proto.encrypt(Arrays.copyOf(h("d155070000006305070000000000000000"), 48)), now);
+        eq(-1, js.found, "jump starter refused"); eq(1, js.stalls, "and let go");
+        eq(true, Proto.jumpStarter("Engine Booster"), "by name"); eq(true, Proto.jumpStarter("JS400"), "by name"); eq(false, Proto.jumpStarter("BM6"), "not this");
+
+        // BM2
+        Proto.Live l = Proto.parseBm2(h("f550816400fa00000000000000000000"));
+        eq(12.88, l.volts, "BM2 v"); eq(100, l.soc, "BM2 soc"); eq(Proto.NO_TEMP, l.temp, "no temp"); eq(0, l.status, "resting");
+        eq(12.68, Proto.parseBm2(h("f54f414c0b0f00000000000000000000")).volts, "second sample");
+        final int[] lose = {1};
+        Sim b = new Sim() { public boolean write(byte[] d) {
+            byte[] q = Proto.decrypt(d, Proto.BM2); sent.add(Proto.hex(q));
+            if (Proto.u8(q, 0) == 0xe7) tx(h("e7000006000000000000000000000000"));
+            if (Proto.u8(q, 0) == 0xe3) {
+                eq("e3000000000006", Proto.hex(q).substring(0, 14), "BM2 request");
+                tx(h("fffffe00000000000000000000000000")); tx(h("4e2011104e20111058c0111058c01110"));
+                tx(h("f550816400fa00000000000000000000"));
+                if (lose[0]-- <= 0) tx(h("58c0111058c011100000000000000000"));
+                tx(h("fffefe00002100000000000000000000"));
+            }
+            return true;
+        } };
+        b.model = Proto.BM2;
+        s = Session.of(b, Proto.BM2); s.ready(now, 100);
+        run(s, b, now, 20000);
+        eq(4, b.sent.size(), "asked again after a loss"); eq(1, b.lives.size() - 1, "live goes on"); eq(false, s.busy(), "BM2 done");
+        eq(6, b.hist.size(), "BM2 records"); eq(12.5, b.hist.get(0).volts, "oldest first"); eq(14.2, b.hist.get(5).volts, "newest last");
+        eq(1, b.hist.get(2).event, "start seen"); eq(Proto.oddMinute(now + 8000), b.hist.get(5).time + (Proto.oddMinute(now + 8000) - b.hist.get(5).time) / 120001 * 120000, "newest time");
+    }
+
     public static void main(String[] a) {
         // Live frames captured from real BM300 Pro units (bmgateway notes)
         Proto.Live l = Proto.parseLive(h("d155070010005c053300000000000000"), 0);
@@ -115,6 +186,7 @@ public class ProtoTest {
         real();
 
         long now = 2000000000000L;
+        others(now);
         Sim sim = new Sim();
         for (int i = 0; i < 50801; i++) sim.store.add(rec(12.4 + (i % 50) / 100.0, 80, i % 7 - 3, 0));
         sim.store.set(10, rec(13.9, 90, 5, 4));                       // stop ...

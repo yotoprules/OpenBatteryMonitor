@@ -17,6 +17,7 @@ final class Link extends BluetoothGattCallback {
     interface Owner extends Session.Io {
         void state(Link l);
         int historyWanted();
+        int model();
     }
 
     static final int OFF = 0, CONNECTING = 1, ON = 2;
@@ -61,7 +62,7 @@ final class Link extends BluetoothGattCallback {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (session == null) return;
-            session.tick(System.currentTimeMillis());
+            session.tick(MonitorService.now());
             h.postDelayed(this, 200);
         }
     };
@@ -87,6 +88,12 @@ final class Link extends BluetoothGattCallback {
         if (gatt == null || out == null) return false;
         out.setValue(data);
         return gatt.writeCharacteristic(out);
+    }
+
+    /** Carries on in the right way once the kind of monitor is known. */
+    void identified(int model) {
+        session = Session.of(owner, model);
+        session.ready(MonitorService.now(), owner.historyWanted());
     }
 
     void fast(boolean on) {
@@ -131,7 +138,7 @@ final class Link extends BluetoothGattCallback {
                 BluetoothGattCharacteristic in = s == null ? null : s.getCharacteristic(NOTIFY);
                 out = s == null ? null : s.getCharacteristic(WRITE);
                 BluetoothGattDescriptor d = in == null ? null : in.getDescriptor(CCCD);
-                if (out == null || d == null) { close("not a BM300 Pro"); return; }
+                if (out == null || d == null) { close("not a monitor this app knows"); return; }
                 out.setWriteType((out.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
                         ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                         : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
@@ -148,8 +155,8 @@ final class Link extends BluetoothGattCallback {
                 if (status != BluetoothGatt.GATT_SUCCESS) { close("subscribe failed " + status); return; }
                 h.removeCallbacks(giveUp);
                 state = ON;
-                session = new Session(owner);
-                session.ready(System.currentTimeMillis(), owner.historyWanted());
+                session = Session.of(owner, owner.model());
+                session.ready(MonitorService.now(), owner.historyWanted());
                 h.post(tick);
                 owner.state(Link.this);
                 askRssi();
@@ -161,7 +168,7 @@ final class Link extends BluetoothGattCallback {
         final byte[] v = c.getValue() == null ? null : c.getValue().clone();
         post(g, new Runnable() {
             @Override public void run() {
-                if (session != null && v != null) session.received(v, System.currentTimeMillis());
+                if (session != null && v != null) session.received(v, MonitorService.now());
             }
         });
     }
