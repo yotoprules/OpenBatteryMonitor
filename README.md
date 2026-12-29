@@ -1,94 +1,150 @@
-# OpenBatteryMonitor
+# <img src="docs/images/icon.svg" width="40" alt=""> OpenBatteryMonitor
 
-Installs as "OpenBM", so that the name fits on the home screen.
+An open source Android app for the Ancel BM300 Pro (BM7), the small Bluetooth monitor that sits on a car battery. It shows how the battery is doing and warns you when it runs low, without an account, ads or trackers.
 
-An unofficial Android app for the Ancel BM300 Pro (BM7) battery monitor. Android 8 or newer.
-No account, no ads and no trackers. Only the map uses the internet.
+[**Download for Android**](https://github.com/yotoprules/OpenBatteryMonitor/releases/latest)
 
-## Download
+![Three screens of the app: the battery's charge, voltage and temperature, a week of voltage history, and trips with a map](docs/images/overview.png)
 
-[OpenBM-1.4.1.apk](releases/OpenBM-1.4.1.apk)
+OpenBatteryMonitor is not made or supported by Ancel. It has been used with one BM300 Pro, on firmware 2.2. On your phone it is called **OpenBM**, so that the name fits on the home screen.
 
-## Status
+## What it does
 
-Tried on one real BM300 Pro (firmware 2.2) on 28 December 2026. "Ancel app" means the command was read
-from version 1.1.12 of the official app; no code was taken from it.
+- Shows voltage, charge and temperature live, for 6, 12 and 24 V batteries
+- Downloads the history that the monitor keeps by itself, up to 72 days, even if your phone was away
+- Shows how the battery coped each time you started the engine
+- Tests the alternator in three guided steps, including diode ripple
+- Warns you about low or high voltage, low charge, heat, cold and weak engine starts, at limits you choose
+- Lists your trips with times, fuel costs, tolls, parking and notes, for business or personal use
+- Records routes and where you parked, if you let it use your location
+- Keeps map areas for offline use
+- Exports history and trips as CSV, and routes as GPX
+- Sets the battery type, or your own voltage table for lead-acid and lithium
+- Watches several batteries
+- Has a light and a dark theme, km or miles, and Celsius or Fahrenheit
+- Has a demo, so you can look around without a monitor
+
+## Screenshots
+
+| Engine start | A trip | Find your car |
+|---|---|---|
+| <img src="docs/images/cranking.png" width="260" alt="Result of an engine start: 10.21 V, 0.86 seconds, and a chart of the voltage"> | <img src="docs/images/trip.png" width="260" alt="A trip on a map, with its time, distance, fuel cost and average voltage"> | <img src="docs/images/find-car.png" width="260" alt="The parking spot on a map, with a button that leads you there"> |
+
+| Battery and alarms | Several batteries | Dark theme |
+|---|---|---|
+| <img src="docs/images/battery-settings.png" width="260" alt="Voltage, use and type of a battery, and the limits for its alarms"> | <img src="docs/images/all-batteries.png" width="260" alt="A car and a lorry battery side by side"> | <img src="docs/images/dark.png" width="260" alt="The battery screen in the dark theme"> |
+
+The pictures show version 1.4.1 with its built-in demo. The batteries, trips and places are made up. Maps by [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+
+## Setup guide
+
+You need an Ancel BM300 Pro, and a phone or tablet with Android 8 or newer and Bluetooth.
+
+### 1. Fit the monitor
+
+Connect it to the battery as its own manual says.
+
+### 2. Install OpenBM
+
+Get the `.apk` file from the [newest release](https://github.com/yotoprules/OpenBatteryMonitor/releases/latest) and open it on your phone. Allow your browser or file manager to install apps when it asks.
+
+OpenBM doesn't update itself. To update, install a newer release over it. Your batteries and records stay.
+
+### 3. Add your battery
+
+1. Close the Ancel app on every phone. The monitor can only talk to one app at a time, and goes silent for the others.
+2. Stay near the battery, open OpenBM, choose **Find my monitor** and allow Bluetooth.
+3. Pick your monitor. The code on its case matches the address on the screen. If it isn't listed, scan the barcode on the case or type the code.
+4. Choose the battery's voltage. The battery type can stay as it is set in the monitor. Then choose **Save**.
+
+### 4. Choose what it may do
+
+- **Alarms**: allow notifications, and set the limits with the pencil at the top of the battery screen.
+- **Routes and parking**: turn on **Record routes and parking** in the settings. It is off until you do.
+- **If your phone keeps stopping it**: exempt OpenBM under **Battery optimisation** in the settings.
+
+To use the Ancel app again, choose **Release the connection** on the battery screen first.
+
+## What has been tested
+
+Tried on one real BM300 Pro on 28 December 2026. "Ancel app" means that the command was read from version 1.1.12 of the official app. No code was taken from it.
 
 | Part | Basis |
-| --- | --- |
-| Live readings, 72-day history, cranking results and their times, trip starts and stops | Seen working on the real monitor |
-| Setting the monitor's clock (09) | Ancel app |
-| Battery type and custom table (08) | Ancel app, not yet tried |
-| Charging test with ripple (04) | Ancel app, not yet tried; falls back to live readings |
+|---|---|
+| Live readings, 72-day history, engine starts and their times, trip starts and stops | Seen working on the real monitor |
+| Setting the monitor's clock | Ancel app |
+| Battery type and custom voltage table | Ancel app, not yet tried |
+| Charging test with ripple | Ancel app, not yet tried. Falls back to live readings |
 | Power-cut markers in the history | Ancel app, not yet seen |
 
-## Protocol notes for the BM300 Pro
+## Good to know
 
-- History: `D15505 start(3) end(3)`, newest first. The trailer `FFFEFE` carries no length and the last
-  packet is not padded, unlike the BM6. Readings fall on odd minutes.
-- History flags, low digit: 8 below zero, 4 stop (next word: driving counters), 2 start, 1 power cut
-  (next word: Unix time).
-- Cranking: `D15503 status volts(2) ms(2) unixtime(4) FFFFFE samples FFFEFE`. The BM6 has an age here instead.
-- Clock: `D15509 unixtime(4)`, sent on every connection.
-- Battery type: `D15508 VK`, V = 1/2/3 for 6/12/24 V. K: 1 lead, EFB or gel, 2 AGM, 3 custom smart, 4 custom by
-  voltage, 5 lithium, 6 and 7 custom lithium; add 7 for energy storage. Custom kinds send a table in two frames.
-- Charging test: `D1550401`, `02`, `03`; reply `D1550403 status idle(2) revving(2) ripple mV(2)`,
-  status 1 good, 2 high, 3 low.
+- Only the BM300 Pro is supported.
+- Bluetooth only reaches a few metres to a few rooms. Live readings and alarms need your phone near the battery. The history catches up when you come back.
+- OpenBM can't update the monitor's firmware, because a failed update could ruin it. It also never sends the command that locks or unlocks a monitor.
+- It sets the monitor's clock each time it connects.
+- The battery type is saved in the monitor. The Ancel app sets its own choice again whenever it connects.
+- The monitor doesn't run engine start and charging tests on 6 V batteries.
+- The monitor spots trips by voltage, so a mains charger can show up as one.
+- If the map stays empty while other apps are online, your phone may be blocking OpenBM. Its button **Open data settings** leads to the right page.
 
-Command 02 (lock/unlock) is never sent. Firmware updates are not supported.
+## Privacy
 
-## Layout
+There is no account, and the app has no ads, trackers or server of its own. Readings, routes and notes are stored on your phone.
 
-- `Proto.java`, `Session.java`, `AlarmEngine.java`: protocol and logic, plain Java
-- `Link.java`: one Bluetooth connection
-- `MonitorService.java`: scanning, background monitoring, alarms, GPS
-- `Store.java`: SQLite storage
-- `ScanActivity.java`, `CodeReader.java`: barcode scanning, using ZXing
-- `MainActivity.java`: the window, tabs, permissions and files; `*Screen.java`: one class for each screen
-- `Ui.java`: colours and shared parts; `BatteryView`, `ChartView`, `BarsView`, `StripeView`, `Flow`: drawn or laid out by hand
-- `MapServer.java`: the only class that uses the internet; `Maps.java`, `MapTile.java`: drawing; `MapView.java`, `MapBox.java`: the view
-- `Data.java`: what the screens ask for, answered by `PhoneData.java` or, in the demo, `DemoData.java`
+Only the map uses the internet. It loads from OpenFreeMap, which can tell which area you look at, but gets no battery readings, routes or names. You can turn this off with **Load maps from the internet** in the settings.
 
-Since 1.3 the screens are native Android views in Java, with no web view and no libraries besides ZXing. Settings and
-records keep the form they had in 1.2.
+If your phone's own backup is on, Android may include the app's data in it.
 
-## Map
+| Permission | What it is for |
+|---|---|
+| Bluetooth | Talking to the monitor. Before Android 12, this comes under Location |
+| Location | Routes and parking, only if you turn them on |
+| Camera | Scanning the barcode on the monitor |
+| Notifications | Alarms and battery updates |
+| Internet | The map |
 
-Vector squares from OpenFreeMap (https://openfreemap.org/tos/): no key; needs its own User-Agent and the credit line on the map;
-offline saving is allowed up to 3,000 squares and 50 MB at a time, four requests at once. The app stays inside that.
-For a version without internet, replace `MapServer` and take INTERNET out of the manifest.
-`tools/offline-map` holds a tried script that makes a small regional PMTiles file, and an untried reader for it.
+## Reporting a problem
 
-## Build
+[Open an issue](https://github.com/yotoprules/OpenBatteryMonitor/issues) and say what you did, what happened, your phone, its Android version and the monitor's firmware version, which is on the battery screen. **Save diagnostic log** in the settings helps a lot. The log includes your monitor's Bluetooth address, so remove that before you post it.
 
-- `./build.sh` on Ubuntu; the packages it needs are listed at the top of the script
-- or open the folder in Android Studio (Gradle files are included but have not been tried)
+## Building
 
-`openbm.keystore` signs the app and `openbm.keystore.pass` holds its password. Neither is in this repository; `build.sh` makes
-new ones when they are missing. Updates only install over the app when signed with the same key, so uninstall the released app
-before trying your own build.
+On Ubuntu, install the packages listed at the top of `build.sh`, then run `./build.sh`. The app appears as `build/OpenBM.apk`. You can also open the folder in Android Studio, but its Gradle files haven't been tried.
 
-Tests: `tests/run.sh` (protocol) and `tests/screens.sh` (the real screens, on simulated Android 14, with pictures).
+An app you build yourself has another signature, so Android only installs it after you remove the published one, which also deletes its records. `build.sh` makes a signing key when there is none. Keep `openbm.keystore` and `openbm.keystore.pass` private.
 
-## Releases
+Run the tests with `tests/run.sh` for the protocol, and `tests/screens.sh` for the real screens on a simulated Android 14. The second one also saves pictures of them, and lists what it needs at the top.
 
-The `Release` workflow publishes a tested build. It only does so when someone with write access starts it:
+The screens are native Android views in Java. The only library is ZXing, for barcodes. These are in `app/src/main/java/org/openbm/monitor`:
 
-1. Install and try `releases/OpenBM-<version>.apk`.
-2. Open [Actions, Release](https://github.com/yotoprules/OpenBatteryMonitor/actions/workflows/release.yml), press **Run workflow**, and type the version that was tested.
+| File | |
+|---|---|
+| `Proto`, `Session`, `AlarmEngine` | the protocol and logic, in plain Java |
+| `Link` | one Bluetooth connection |
+| `MonitorService` | scanning, monitoring in the background, alarms and location |
+| `Store` | saved records, in SQLite |
+| `MainActivity`, `*Screen` | the window, and one class for each screen |
+| `Ui`, `*View`, `Flow` | colours, shared parts and drawings |
+| `Data`, `PhoneData`, `DemoData` | what the screens ask for, answered by the phone or the demo |
+| `MapServer` | the only class that uses the internet |
+| `Maps`, `MapTile`, `MapBox` | the map |
+| `ScanActivity`, `CodeReader` | barcode scanning |
 
-GitHub then builds the app from this source, checks that the result holds exactly the same as the tested APK and that the APK has
-the usual signature, and publishes that same APK. The signing key is not needed there and is not on GitHub. A push only builds and tests.
+More is in [docs/protocol.md](docs/protocol.md), about how the monitor talks, and [docs/map.md](docs/map.md), about the map's source and its limits.
 
-For a new version: build it with the signing key, and put the APK and its notes in `releases/` as `OpenBM-<version>.apk` and `.md`.
+### Releasing a version
 
-## Licence
+1. Build it with the signing key, and put the APK and its notes in `releases/` as `OpenBM-<version>.apk` and `.md`.
+2. Install and try that APK.
+3. Open [Actions, Release](https://github.com/yotoprules/OpenBatteryMonitor/actions/workflows/release.yml), choose **Run workflow** and type the version.
 
-[GNU GPL version 3](LICENSE), with an [additional term](ADDITIONAL-TERMS.md): keep the credit to this repository.
-[Third-party material](THIRD-PARTY.md) has its own licence.
+GitHub then builds the app from this source, checks that the result holds the same as the tested APK and that the APK has the usual signature, and publishes that APK. The signing key is not on GitHub. A push only builds and tests.
 
 ## Credits
 
-Protocol facts come from slydiman/bm7-battery-monitor, marcomc/bmgateway, antonkostryukov/bm6-ble-protocol,
-ilVolpi/bm6-pro and caduaraxa/zm6-battery-monitor. No code was copied from them or from the Ancel app.
-Barcode reading uses ZXing core (Apache License 2.0).
+The protocol was worked out with the help of what these projects published: [bm7-battery-monitor](https://github.com/slydiman/bm7-battery-monitor), [bmgateway](https://github.com/marcomc/bmgateway), [bm6-ble-protocol](https://github.com/antonkostryukov/bm6-ble-protocol), [bm6-pro](https://github.com/ilVolpi/bm6-pro) and [zm6-battery-monitor](https://github.com/caduaraxa/zm6-battery-monitor). No code was copied from them.
+
+## Licence
+
+[GNU General Public License version 3](LICENSE), with an [added term](ADDITIONAL-TERMS.md): anything you build from OpenBatteryMonitor must credit it. [Third-party material](THIRD-PARTY.md) has its own licence. Ancel is a trademark of its owner.
