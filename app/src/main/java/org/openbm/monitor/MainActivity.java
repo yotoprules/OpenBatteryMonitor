@@ -372,10 +372,12 @@ public class MainActivity extends Activity implements Data.Listener {
     }
 
     /** After a battery is added: straight to its settings, with Batteries behind them. */
-    void added(String id) {
+    void added(String id, int model) {
         if (cfg.device(id) != null) { toast("That monitor is already added."); return; }
         now.leave();
-        cfg.devices.add(new Device(id, "Battery " + (cfg.devices.size() + 1), 12));
+        Device d = new Device(id, "Battery " + (cfg.devices.size() + 1), 12);
+        d.model = model;
+        cfg.devices.add(d);
         save();
         select(id);
         stack.clear();
@@ -458,6 +460,12 @@ public class MainActivity extends Activity implements Data.Listener {
             r.add(new ChartView.P(s.t, s.v));
             while (r.get(0).x < s.t - 600000) r.remove(0);
         }
+        Device d = cfg.device(s.id);
+        if (d != null && d.model == Proto.UNKNOWN && s.model != Proto.UNKNOWN) { // just found out
+            d.model = s.model;
+            save();
+            now.identified(d);
+        }
         now.state(s);
     }
 
@@ -471,7 +479,7 @@ public class MainActivity extends Activity implements Data.Listener {
     @Override public void history(String id) { now.history(id); }
     @Override public void crank(String id) { toast("Engine start recorded"); now.crank(id); }
     @Override public void charge(String id, Proto.Charge c) { now.charge(id, c); }
-    @Override public void code(String id) { added(id); }
+    @Override public void code(String id) { added(id, Proto.UNKNOWN); }
 
     @Override public void toast(String s) {
         if (toast != null) toast.cancel();

@@ -20,9 +20,13 @@ final class AlarmEngine {
 
     private final Map<String, State> states = new HashMap<String, State>();
 
+    /** A limit is broken and its alarm is due within two minutes. */
+    boolean pending;
+
     /** Returns the kinds to announce now. repeatMs of 0 announces once until it recovers. */
     List<String> check(List<Rule> rules, Map<String, Double> values, long delayMs, long repeatMs, long now) {
         List<String> out = new ArrayList<String>();
+        pending = false;
         for (Rule r : rules) {
             Double v = values.get(r.kind);
             if (v == null) continue;
@@ -34,6 +38,7 @@ final class AlarmEngine {
                 if (s.since < 0) s.since = now;
                 boolean due = s.fired < 0 || repeatMs > 0 && now - s.fired >= repeatMs;
                 if (now - s.since >= delayMs && due) { s.fired = now; out.add(r.kind); }
+                else if (s.fired < 0 && s.since + delayMs - now < 120000) pending = true;
             } else {
                 s.since = -1;
                 if (clear) s.fired = -1;

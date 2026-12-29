@@ -59,7 +59,7 @@ final class Fmt {
         return s.contains(".") ? s.replaceAll("0+$", "").replaceAll("\\.$", "") : s;
     }
 
-    String temp(double c) { return cfg.fahrenheit() ? Math.round(c * 1.8 + 32) + " °F" : Math.round(c) + " °C"; }
+    String temp(double c) { return c == Proto.NO_TEMP ? "–" : cfg.fahrenheit() ? Math.round(c * 1.8 + 32) + " °F" : Math.round(c) + " °C"; }
     String distance(double km, int places) { return f(cfg.miles() ? km * MILES : km, places) + (cfg.miles() ? " miles" : " km"); }
     String money(double v) { return cfg.currency + f(v, 2); }
     /** Litres per 100 km to miles per gallon, and back. */

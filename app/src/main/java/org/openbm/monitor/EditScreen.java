@@ -39,11 +39,16 @@ final class EditScreen extends Screen {
         EditText name = u.field(c, "Name", d.name, false);
         name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
         boxes.add(() -> { String s = name.getText().toString().trim(); d.name = s.isEmpty() ? d.id : s; });
+        if (d.model != Proto.BM7) u.margin(u.small(c, d.model == Proto.UNKNOWN ? "OpenBM works out which monitor this is when it first connects. More settings may appear then."
+                : "Monitor: " + Proto.modelName(d.model) + ". OpenBM has not been tried on a real one yet, so check its readings against another meter or its own app."), 0, 0, 0, 12);
+        if (d.model == Proto.BM7) {
         label(c, "Battery voltage");
         u.choice(c, new String[]{"6", "12", "24"}, new String[]{"6 V", "12 V", "24 V"}, "" + d.volts,
                 v -> redo(() -> d.setVolts(Integer.parseInt(v))));
         label(c, "Used in");
         u.choice(c, new String[]{"car", "store"}, new String[]{"Vehicle or boat", "Energy storage"}, d.use, v -> d.use = v);
+        }
+        if (d.model == Proto.BM7 || d.model == Proto.BM6) {
         label(c, "Battery type");
         u.drop(c, "Battery type", Device.TYPE_NAMES, Math.max(0, Arrays.asList(Device.TYPES).indexOf(d.type)), u.page,
                 i -> redo(() -> d.setType(Device.TYPES[i])));
@@ -51,15 +56,18 @@ final class EditScreen extends Screen {
                 : "Saved to the monitor itself, which works out the charge percentage. The Ancel app sets its own choice again whenever it connects."),
                 0, 0, 0, d.table == null ? 0 : 12);
         if (d.table != null) table(u, c);
+        }
 
         u.section(body, "Alarms and updates");
         c = u.list(body);
         limit(u, c, "lowV", "Voltage below", "V");
         limit(u, c, "highV", "Voltage above", "V");
         limit(u, c, "lowSoc", "Charge below", "%");
+        if (d.model != Proto.BM2) {
         limit(u, c, "lowT", "Colder than", a.cfg.fahrenheit() ? "°F" : "°C");
         limit(u, c, "highT", "Hotter than", a.cfg.fahrenheit() ? "°F" : "°C");
         u.toggle(c, "Weak engine start", null, d.crank, v -> d.crank = v);
+        }
         LinearLayout r = u.item(c, "Battery update", "A quiet message with the current level", null);
         int at = 0;
         for (int i = 0; i < EVERY.length; i++) if (EVERY[i] == d.every) at = i;
@@ -124,6 +132,8 @@ final class EditScreen extends Screen {
 
     /** For choices that change what else is on the screen. */
     private void redo(Runnable change) { keep(); change.run(); build(); }
+
+    @Override void identified(Device now) { if (now.id.equals(d.id)) redo(() -> d.model = now.model); }
 
     @Override void keep() { for (Runnable r : boxes) r.run(); }
 

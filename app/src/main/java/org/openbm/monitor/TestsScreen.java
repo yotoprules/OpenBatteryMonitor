@@ -48,6 +48,12 @@ final class TestsScreen extends Screen {
             u.text(c, "The monitor only runs cranking and charging tests on 12 V and 24 V systems.", 16, u.soft);
             return;
         }
+        if (!charging && d.model == Proto.BM2) {
+            LinearLayout c = u.card(body);
+            u.heading(c, "Not available for the BM2");
+            u.text(c, "OpenBM does not know how this monitor hands over its cranking results.", 16, u.soft);
+            return;
+        }
         if (charging) { charging(u, body, d, charges); return; }
         Data.Event sel = starts.isEmpty() ? null : starts.get(0);
         for (Data.Event e : starts) if (e.id == picked) sel = e;

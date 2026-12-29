@@ -8,7 +8,7 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * BM300 Pro / BM7 wire format. Pure Java, no Android classes, so it can be tested on a desktop.
+ * BM300 Pro / BM7 wire format, which the BM200 / BM6 shares except for its key, and the older BM2's own. Pure Java, no Android classes, so it can be tested on a desktop.
  *
  * Every frame is made of 16-byte blocks, each encrypted on its own with a fixed AES-128 key.
  * Commands are "D1 55 op args..." zero-padded to one block.
@@ -22,25 +22,53 @@ final class Proto {
     /** 72 days of 2-minute records, the monitor's stated capacity. */
     static final int MAX_RECORDS = 51840;
 
-    /** "leagend" FF FE "010000@" */
-    private static final byte[] KEY = {
-        0x6c, 0x65, 0x61, 0x67, 0x65, 0x6e, 0x64, (byte) 0xff, (byte) 0xfe,
-        0x30, 0x31, 0x30, 0x30, 0x30, 0x30, 0x40};
+    /** Families of monitors. UNKNOWN is worked out on the first connection. */
+    static final int UNKNOWN = 0, BM2 = 2, BM6 = 6, BM7 = 7;
+    /** Stands for the temperature of a monitor that does not measure it. */
+    static final int NO_TEMP = -128;
+
+    /** All start with "leagend" FF FE. */
+    private static byte[] key(int model) {
+        byte[] k = {0x6c, 0x65, 0x61, 0x67, 0x65, 0x6e, 0x64, (byte) 0xff, (byte) 0xfe, 0, 0, 0, 0, 0, 0, 0};
+        String end = model == BM2 ? "1882466" : model == BM6 ? "0100009" : "010000@";
+        for (int i = 0; i < 7; i++) k[9 + i] = (byte) end.charAt(i);
+        return k;
+    }
+
+    static String modelName(int model) {
+        return model == BM7 ? "BM300 Pro / BM7" : model == BM6 ? "BM200 / BM6" : model == BM2 ? "BM2" : "";
+    }
+
+    /** From the name a monitor sends out. Only the BM7's names are taken at their word: some rebrands reuse the others. */
+    static int modelOf(String name) { return name.startsWith("BM300") || name.startsWith("BM7") ? BM7 : UNKNOWN; }
+
+    static boolean monitorName(String name) {
+        return modelOf(name) == BM7 || name.startsWith("BM6") || name.startsWith("BM200") || name.startsWith("BM2")
+                || name.equals("Battery Monitor") || name.equals("Li Battery Monitor") || name.equals("ZX-1689");
+    }
+
+    /** Ancel's jump starters look like battery monitors on the air, but start engines. They are left alone. */
+    static boolean jumpStarter(String name) {
+        return name.startsWith("Engine Booster") || name.startsWith("Super Starter") || name.matches("JS\\d{3}.*");
+    }
 
     private Proto() {}
 
-    static byte[] encrypt(byte[] plain) { return crypt(Cipher.ENCRYPT_MODE, plain); }
+    static byte[] encrypt(byte[] plain) { return encrypt(plain, BM7); }
+    static byte[] encrypt(byte[] plain, int model) { return crypt(Cipher.ENCRYPT_MODE, plain, key(model)); }
+
+    static byte[] decrypt(byte[] data) { return decrypt(data, BM7); }
 
     /** Returns null when the data cannot be a monitor frame. */
-    static byte[] decrypt(byte[] data) {
+    static byte[] decrypt(byte[] data, int model) {
         if (data == null || data.length == 0 || data.length % 16 != 0) return null;
-        return crypt(Cipher.DECRYPT_MODE, data);
+        return crypt(Cipher.DECRYPT_MODE, data, key(model));
     }
 
-    private static byte[] crypt(int mode, byte[] data) {
+    private static byte[] crypt(int mode, byte[] data, byte[] key) {
         try {
             Cipher c = Cipher.getInstance("AES/ECB/NoPadding");
-            c.init(mode, new SecretKeySpec(KEY, "AES"));
+            c.init(mode, new SecretKeySpec(key, "AES"));
             return c.doFinal(data);
         } catch (Exception e) {
             throw new IllegalStateException(e);
@@ -54,8 +82,11 @@ final class Proto {
     }
 
     /** Asks for records [0, count), newest first. Start and end are 24-bit big-endian. */
-    static byte[] historyCommand(int count) {
+    static byte[] historyCommand(int count) { return historyCommand(0, count); }
+
+    static byte[] historyCommand(int from, int count) {
         byte[] b = command(OP_HISTORY);
+        b[3] = (byte) (from >> 16); b[4] = (byte) (from >> 8); b[5] = (byte) from;
         b[6] = (byte) (count >> 16); b[7] = (byte) (count >> 8); b[8] = (byte) count;
         return b;
     }
@@ -222,13 +253,17 @@ final class Proto {
         boolean looksShort() { return declared < 9 && !empty && announced > 0 && received() < announced; }
 
         List<Rec> records(long now) { return decodeHistory(buf, Math.max(0, count()), now); }
+
+        byte[] bytes() { return Arrays.copyOf(buf, Math.max(0, count()) * 4); }
     }
 
     /** The latest odd minute at or before t. */
     static long oddMinute(long t) { return (t - 60000) / SLOT_MS * SLOT_MS + 60000; }
 
     /** Records arrive newest first, 2 minutes apart. Returned oldest first. */
-    static List<Rec> decodeHistory(byte[] b, int words, long now) {
+    static List<Rec> decodeHistory(byte[] b, int words, long now) { return decodeHistory(b, words, now, BM7); }
+
+    static List<Rec> decodeHistory(byte[] b, int words, long now, int model) {
         ArrayList<Rec> out = new ArrayList<Rec>(words);
         // Records are taken on odd minutes.
         long time = oddMinute(now);
@@ -245,7 +280,8 @@ final class Proto {
             int ev = flags & 7;
             r.event = ev == 2 ? 1 : ev == 4 ? 2 : 0;
             // Around a power cut the next word is the monitor's clock, and older records count from it.
-            if ((ev & 1) != 0 && w + 1 < words) {
+            // Not known to happen on the BM6.
+            if (model == BM7 && (ev & 1) != 0 && w + 1 < words) {
                 w++;
                 long t = ((long) u16(b, w * 4) << 16 | u16(b, w * 4 + 2)) * 1000;
                 t = oddMinute(t);
@@ -304,7 +340,8 @@ final class Proto {
             c.status = num(6, 8);
             c.volts = num(8, 12) / 100.0;
             c.durationMs = num(12, 16);
-            c.time = start < 24 ? now : Long.parseLong(hex.substring(16, 24), 16) * 1000;
+            // The BM6 gives an age in 2-minute steps in place of the time.
+            c.time = start < 24 ? now - num(16, 20) * SLOT_MS : Long.parseLong(hex.substring(16, 24), 16) * 1000;
             // A monitor whose clock was never set gives nonsense; the best guess is then "just now".
             if (c.time > now + 3600000L || c.time < now - 100 * 86400000L) c.time = now;
             int n = (end - start - 6) / 3;
@@ -314,5 +351,46 @@ final class Proto {
         }
 
         private int num(int a, int b) { return Integer.parseInt(hex.substring(a, b), 16); }
+    }
+
+    // ---------------------------------------------------------------- BM2
+
+    /** The BM2 sends "F5 volts(3 digits) status(1 digit) charge" every second without being asked. */
+    static Live parseBm2(byte[] p) {
+        if (p.length < 16 || u8(p, 0) != 0xf5) return null;
+        Live l = new Live();
+        l.volts = (u16(p, 1) >> 4) / 100.0;
+        l.soc = u8(p, 3);
+        l.temp = NO_TEMP;
+        if (l.volts < 3 || l.volts > 35 || l.soc > 100) return null;
+        // Published notes disagree on the status digit, so the voltage decides.
+        l.status = l.volts >= BM2_CHARGING ? 2 : l.volts < 11.8 ? 1 : 0;
+        return l;
+    }
+
+    static final double BM2_CHARGING = 13.2;
+
+    /**
+     * Records are "volts(3 digits) ? lowest(3 digits) kind(1 digit)", oldest first, 2 minutes apart, with no charge and
+     * no temperature. Engine starts and stops are judged from the voltage.
+     */
+    static List<Rec> decodeBm2(byte[] b, int words, long now) {
+        ArrayList<Rec> out = new ArrayList<Rec>(words);
+        long time = oddMinute(now) - (words - 1) * SLOT_MS;
+        boolean on = false, first = true;
+        for (int w = 0; w < words; w++, time += SLOT_MS) {
+            int cv = u16(b, w * 4) >> 4;
+            if (cv < 300) continue;
+            Rec r = new Rec();
+            r.time = time;
+            r.volts = cv / 100.0;
+            r.temp = NO_TEMP;
+            boolean high = r.volts >= BM2_CHARGING;
+            if (!first && high != on) r.event = high ? 1 : 2;
+            on = high;
+            first = false;
+            out.add(r);
+        }
+        return out;
     }
 }

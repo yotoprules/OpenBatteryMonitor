@@ -5,7 +5,7 @@ import org.json.JSONObject;
 /** What a monitor is doing right now, as reported by MonitorService. */
 final class Live {
     String id = "", fw = "", syncError = "";
-    int link, rssi, got, expect, soc, temp, st, acc, dec;
+    int link, rssi, got, expect, soc, temp, st, acc, dec, model;
     boolean syncing, typePending;
     /** When the last reading came; 0 if there has been none. */
     long t, sync;
@@ -23,6 +23,7 @@ final class Live {
         s.soc = o.optInt("soc");
         s.temp = o.optInt("temp");
         s.st = o.optInt("st");
+        s.model = o.optInt("model");
         s.acc = o.optInt("acc");
         s.dec = o.optInt("dec");
         s.syncing = o.optBoolean("syncing");
@@ -36,7 +37,7 @@ final class Live {
     Live copy() {
         Live s = new Live();
         s.id = id; s.fw = fw; s.syncError = syncError; s.link = link; s.rssi = rssi; s.got = got; s.expect = expect; s.soc = soc;
-        s.temp = temp; s.st = st; s.acc = acc; s.dec = dec; s.syncing = syncing; s.typePending = typePending; s.t = t; s.sync = sync; s.v = v;
+        s.temp = temp; s.st = st; s.acc = acc; s.dec = dec; s.model = model; s.syncing = syncing; s.typePending = typePending; s.t = t; s.sync = sync; s.v = v;
         return s;
     }
 

@@ -1,5 +1,6 @@
 package org.openbm.monitor; // GPL-3.0-only, with the credit term in ADDITIONAL-TERMS.md
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -15,6 +16,10 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.hardware.TriggerEvent;
+import android.hardware.TriggerEventListener;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -22,6 +27,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -39,7 +46,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Keeps the monitors connected, saves what they send, and raises alarms. */
+/** Connects to the monitors, saves what they send, and raises alarms. */
 public class MonitorService extends Service {
     interface Ui { void push(String type, String json); }
 
@@ -47,7 +54,7 @@ public class MonitorService extends Service {
     static Ui ui;
     private static final ArrayDeque<String> LOG = new ArrayDeque<String>();
     private static final int NOTE = 1;
-    private static final long SYNC_EVERY = 30 * 60000L;
+    private static final long SYNC_EVERY = 30 * 60000L, SYNC_CLOSED = 6 * 3600000L;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
@@ -55,10 +62,16 @@ public class MonitorService extends Service {
     private JSONObject cfg = new JSONObject();
     private NotificationManager notes;
     private boolean visible, ended;
+    private AlarmManager clock;
+    private PowerManager.WakeLock awake;
+
+    /** Moved on by the tests. */
+    static long ahead;
+    static long now() { return System.currentTimeMillis() + ahead; }
 
     static void log(String line) {
         synchronized (LOG) {
-            LOG.add(new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(new Date()) + " " + line);
+            LOG.add(new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(new Date(now())) + " " + line);
             while (LOG.size() > 3000) LOG.poll();
         }
     }
@@ -76,7 +89,7 @@ public class MonitorService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     static void makeChannels(Context c) {
-        Compat.channel(c, "monitor", "Monitoring", "Shown while the app stays connected to your batteries", 2);
+        Compat.channel(c, "monitor", "Monitoring", "Shown while the app looks after your batteries", 2);
         Compat.channel(c, "alarm", "Battery alarms", "Voltage, charge, temperature and cranking warnings", 4);
         Compat.channel(c, "report", "Battery updates", "How your battery is doing, as often as you choose", 2);
     }
@@ -85,6 +98,9 @@ public class MonitorService extends Service {
         super.onCreate();
         notes = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         makeChannels(this);
+        clock = (AlarmManager) getSystemService(ALARM_SERVICE);
+        awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OpenBM:look");
+        awake.setReferenceCounted(false);
         registerReceiver(radio, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
         h.postDelayed(minute, 60000);
     }
@@ -95,6 +111,7 @@ public class MonitorService extends Service {
         if (!Config.shouldRun(this)) { stopSelf(); return START_NOT_STICKY; }
         me = this;
         reload();
+        check("started");
         return START_STICKY;
     }
 
@@ -111,6 +128,7 @@ public class MonitorService extends Service {
         ended = true;
         if (me == this) me = null;
         h.removeCallbacksAndMessages(null);
+        stopChecks();
         stopScan();
         for (Monitor m : new ArrayList<Monitor>(monitors.values())) { m.wanted = false; m.link.close("stopped"); }
         monitors.clear();
@@ -122,20 +140,35 @@ public class MonitorService extends Service {
 
     /** The screen came or went. Without background monitoring the service leaves shortly after it. */
     void setVisible(boolean v) {
+        boolean came = v && !visible, went = !v && visible;
         visible = v;
         h.removeCallbacks(leave);
-        if (v) { restartScan = true; updateScan(); goForeground(); }
-        else if (!cfg.optBoolean("background", true)) h.postDelayed(leave, 20000);
+        if (v) {
+            stopChecks();
+            restartScan = true;
+            updateScan();
+            goForeground();
+            if (came) for (Monitor m : monitors.values()) {
+                m.checked = m.still = false;
+                m.drops = 0;
+                if (now() - m.lastSync > 5 * 60000) m.sync(false);
+            }
+        } else if (!background()) {
+            h.postDelayed(leave, 20000);
+        } else if (went) {
+            linger = now() + 45000; // often it is only a glance at another app
+            check("app closed");
+        }
     }
 
     private final Runnable leave = new Runnable() { @Override public void run() { stopSelf(); } };
 
     private final Runnable minute = new Runnable() {
         @Override public void run() {
-            long now = System.currentTimeMillis();
+            long now = now();
             for (Monitor m : monitors.values()) {
-                m.link.askRssi();
-                if (m.link.session != null && now - Math.max(m.lastSync, m.lastTry) > SYNC_EVERY) m.sync(false);
+                if (visible) m.link.askRssi();
+                if (m.link.session != null && now - Math.max(m.lastSync, m.lastTry) > (visible ? SYNC_EVERY : SYNC_CLOSED)) m.sync(false);
             }
             if (now - scanStart > 8 * 60000) restartScan = true; // Android weakens scans left running
             updateScan();
@@ -151,7 +184,7 @@ public class MonitorService extends Service {
                 scanning = null;
                 for (Monitor m : monitors.values()) m.link.close("Bluetooth off");
             }
-            if (s == BluetoothAdapter.STATE_ON) updateScan();
+            if (s == BluetoothAdapter.STATE_ON) { updateScan(); check("Bluetooth on"); }
             if (ui != null) ui.push("env", "{}");
         }
     };
@@ -183,6 +216,126 @@ public class MonitorService extends Service {
         showNote();
         if (monitors.isEmpty()) stopSelf();
     }
+
+    // ---------------------------------------------------------------- checks while the app is closed
+
+    /**
+     * With the app closed the link is not kept up. Every so often the service looks for the monitors for a few
+     * seconds, takes some readings and any engine start, and lets go again. It stays connected only while a drive is
+     * being recorded, or when the settings say so. An alarm starts each check, because timers stop while the phone sleeps.
+     */
+    private static final long LOOK = 15000;
+    private boolean checking, armed;
+    private long scanUntil, linger, lastCheck;
+    private int idle; // checks in a row, started by movement, that found nothing
+
+    private boolean background() { return cfg.optBoolean("background", true); }
+    /** Milliseconds between checks; 0 to stay connected. */
+    private long every() { return Math.max(0, cfg.optInt("check", 15)) * 60000L; }
+
+    void check(String why) {
+        if (ended || visible || checking || !background()) return;
+        BluetoothAdapter a = adapter();
+        if (a == null || !a.isEnabled() || !Compat.canUseBluetooth(this)) { schedule(pause()); return; }
+        log("look: " + why);
+        // Above the longest a check can take. The end of the check lets go much sooner.
+        awake.acquire(5 * 60000L);
+        checking = true;
+        lastCheck = now();
+        scanUntil = lastCheck + LOOK;
+        for (Monitor m : monitors.values()) {
+            m.checked = false;
+            if (m.link.state == Link.ON) { m.since = lastCheck; m.lives = 0; }
+        }
+        restartScan = true;
+        updateScan();
+        h.removeCallbacks(beat);
+        beat.run();
+    }
+
+    private final Runnable beat = new Runnable() {
+        @Override public void run() {
+            if (ended || visible) return;
+            long now = now();
+            boolean busy = false, holding = false;
+            for (Monitor m : new ArrayList<Monitor>(monitors.values())) {
+                if (!m.wanted || m.checked) continue;
+                if (m.link.state == Link.OFF) busy |= checking && now < scanUntil;
+                else if (m.link.state == Link.CONNECTING) busy = true;
+                else if (m.hold()) holding = true;
+                else if (now < linger || !m.satisfied(now)) busy = true;
+                else m.rest();
+            }
+            if (checking && !busy) endCheck();
+            if (checking || busy || holding) h.postDelayed(this, checking ? 1000 : 5000);
+        }
+    };
+
+    private void endCheck() {
+        checking = false;
+        boolean found = false;
+        for (Monitor m : monitors.values()) {
+            found |= m.checked || m.link.state == Link.ON;
+            // Lost and not found again: the waits grow until they reach the usual one.
+            if (m.wanted && !m.checked && m.link.state == Link.OFF && m.drops > 0 && backoff(++m.drops) >= usual()) m.drops = 0;
+        }
+        idle = found ? 0 : idle + 1;
+        updateScan();
+        schedule(pause());
+        watchMovement();
+        showNote();
+        awake.release();
+    }
+
+    private long usual() { return every() == 0 ? 5 * 60000L : every(); }
+    private static long backoff(int drops) { return 60000L << Math.min(10, Math.max(0, drops - 2)); }
+
+    private long pause() {
+        long p = usual();
+        for (Monitor m : monitors.values()) if (m.wanted && m.drops > 0) p = Math.min(p, backoff(m.drops));
+        return p;
+    }
+
+    private PendingIntent alarmIntent() {
+        return PendingIntent.getBroadcast(this, 1, new Intent(this, BootReceiver.class).setAction(BootReceiver.CHECK),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void schedule(long ms) {
+        if (ended || visible || !background()) return;
+        clock.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, alarmIntent());
+    }
+
+    private void stopChecks() {
+        checking = false;
+        linger = 0;
+        h.removeCallbacks(beat);
+        clock.cancel(alarmIntent());
+        SensorManager s = (SensorManager) getSystemService(SENSOR_SERVICE);
+        if (armed) s.cancelTriggerSensor(movement, s.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION));
+        armed = false;
+        if (awake.isHeld()) awake.release();
+    }
+
+    /** To catch the start of a drive for its route, the phone's own motion detector brings the next check forward. */
+    private void watchMovement() {
+        if (armed || !wantsGps()) return;
+        SensorManager s = (SensorManager) getSystemService(SENSOR_SERVICE);
+        Sensor motion = s == null ? null : s.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);
+        armed = motion != null && s.requestTriggerSensor(movement, motion);
+    }
+
+    private final TriggerEventListener movement = new TriggerEventListener() {
+        @Override public void onTrigger(TriggerEvent e) {
+            armed = false;
+            if (ended || visible || checking) return;
+            for (Monitor m : monitors.values()) m.still = false;
+            // Further apart while walking about with no monitor near
+            long wait = lastCheck + Math.min(6, 3 + idle) * 60000L - now();
+            if (wait <= 0) check("moving");
+            else schedule(Math.min(wait, pause()));
+        }
+    };
 
     String stateJson() {
         JSONObject o = new JSONObject();
@@ -222,7 +375,7 @@ public class MonitorService extends Service {
         scanning = null;
     }
 
-    /** Scan while any wanted monitor is missing; connect the moment one is heard, one at a time. */
+    /** Scan while any wanted monitor is missing, though in the background only during a check; connect the moment one is heard, one at a time. */
     private void updateScan() {
         h.removeCallbacks(scanLater);
         if (ended) return;
@@ -232,18 +385,19 @@ public class MonitorService extends Service {
         boolean busy = false;
         for (Monitor m : monitors.values()) {
             if (m.link.state == Link.CONNECTING) busy = true;
-            if (m.wanted && m.link.state == Link.OFF) f.add(new ScanFilter.Builder().setDeviceAddress(m.id).build());
+            if (m.wanted && m.link.state == Link.OFF && (visible || !m.checked)) f.add(new ScanFilter.Builder().setDeviceAddress(m.id).build());
         }
+        if (!visible && !(checking && now() < scanUntil)) f.clear();
         if (busy || f.isEmpty()) { stopScan(); return; }
         if (scanning != null && !restartScan) return;
         // Android blocks apps that start more than five scans in 30 seconds.
-        long wait = scanStart + 6500 - System.currentTimeMillis();
+        long wait = scanStart + 6500 - now();
         if (wait > 0) { h.postDelayed(scanLater, wait); return; }
         stopScan();
         restartScan = false;
         BluetoothLeScanner s = a.getBluetoothLeScanner();
         if (s == null) return;
-        scanStart = System.currentTimeMillis();
+        scanStart = now();
         scanning = new ScanCallback() {
             @Override public void onScanResult(int type, final ScanResult r) {
                 final ScanCallback from = this;
@@ -269,8 +423,7 @@ public class MonitorService extends Service {
             }
         };
         try {
-            s.startScan(f, new ScanSettings.Builder().setScanMode(visible
-                    ? ScanSettings.SCAN_MODE_LOW_LATENCY : ScanSettings.SCAN_MODE_LOW_POWER).build(), scanning);
+            s.startScan(f, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanning);
         } catch (RuntimeException e) {
             log("scan refused: " + e);
             scanning = null;
@@ -289,6 +442,10 @@ public class MonitorService extends Service {
         long lastAt, lastSync, lastTry, runningSince, stoppedAt;
         String version = "", syncError = "";
         int got, expect;
+        // For checks in the background: done with this time, on charge without moving, readings and failures so far
+        boolean checked, still;
+        int lives, drops;
+        long since;
 
         Monitor(String id) {
             this.id = id;
@@ -301,6 +458,38 @@ public class MonitorService extends Service {
             if (link.session != null) sendType();
             wanted = d.optBoolean("connect", true);
             if (!wanted) link.close("released");
+        }
+
+        /** From the settings, or as found out while nobody was looking. */
+        @Override public int model() {
+            int m = dev.optInt("model", Proto.BM7);
+            return m != Proto.UNKNOWN ? m : Config.prefs(MonitorService.this).getInt("model_" + id, Proto.UNKNOWN);
+        }
+
+        @Override public void identified(int model) {
+            Config.prefs(MonitorService.this).edit().putInt("model_" + id, model).apply();
+            link.identified(model);
+            tell();
+        }
+
+        /** Worth staying connected to with the app closed. */
+        boolean hold() {
+            if (every() == 0) return true;
+            return running && wantsGps() && now() - Math.max(runningSince, movedAt) < STILL;
+        }
+
+        /** Everything this check came for has arrived. */
+        boolean satisfied(long now) {
+            if (now - since > 180000) return true;
+            if (engine.pending) return now - since > 130000;
+            return link.session != null && !link.session.busy() && lives >= 3;
+        }
+
+        void rest() {
+            still |= running && wantsGps(); // the engine seems on but the car does not move: a charger, most likely
+            checked = true;
+            drops = 0;
+            link.close("rest");
         }
 
         String name() { return dev.optString("name", id); }
@@ -341,7 +530,7 @@ public class MonitorService extends Service {
             JSONObject o = new JSONObject().put("id", id).put("link", link.state).put("rssi", link.rssi)
                     .put("fw", version).put("sync", lastSync).put("syncing", link.session != null && link.session.syncing())
                     .put("got", got).put("expect", expect).put("syncError", syncError)
-                    .put("typePending", typePending());
+                    .put("typePending", typePending()).put("model", model());
             if (last != null) {
                 o.put("t", lastAt).put("v", last.volts).put("soc", soc()).put("temp", last.temp)
                         .put("st", last.status).put("acc", last.accel).put("dec", last.decel);
@@ -354,24 +543,40 @@ public class MonitorService extends Service {
         void sync(boolean full) {
             syncFull = full;
             if (link.session == null) return;
-            link.session.requestHistory(historyWanted());
+            int n = historyWanted();
+            if (n > 0) link.session.requestHistory(n);
             tell();
         }
 
         @Override public int historyWanted() {
-            lastTry = System.currentTimeMillis();
-            long gap = System.currentTimeMillis() - lastSync;
+            lastTry = now();
+            long gap = now() - lastSync;
+            if (!visible && !syncFull && gap >= 0 && gap < SYNC_CLOSED) return 0;
             if (syncFull || lastSync == 0 || gap < 0) return Proto.MAX_RECORDS;
             // Extra room: each engine stop adds a record that is not a time step.
             return (int) Math.min(Proto.MAX_RECORDS, gap / Proto.SLOT_MS * 12 / 10 + 40);
         }
 
         @Override public void state(Link l) {
-            if (l.state == Link.ON) sendType();
+            long now = now();
+            if (l.state == Link.ON) {
+                sendType();
+                since = now;
+                lives = 0;
+                scanUntil = Math.max(scanUntil, now + 10000); // the others get their turn
+            }
             if (l.state == Link.OFF) {
                 // The phone usually leaves the car soon after the engine stops.
                 if (running) setRunning(false);
                 restartScan = true;
+                if (!visible && wanted && !checked) {
+                    if (since > 0 && now - since > 5 * 60000) drops = 0;
+                    drops++;
+                    // Lost while staying connected: look again at once the first time, then after growing waits.
+                    if (!checking && drops == 1) h.post(new Runnable() { @Override public void run() { check("link lost"); } });
+                    else if (!checking) schedule(pause());
+                }
+                since = 0;
             }
             tell();
             updateScan();
@@ -386,23 +591,26 @@ public class MonitorService extends Service {
         @Override public void live(Proto.Live l) {
             boolean first = last == null;
             last = l;
-            lastAt = System.currentTimeMillis();
+            lastAt = now();
+            lives++;
             if (l.status == 2) {
                 stoppedAt = 0;
-                if (!running) setRunning(true);
-            } else if (running) {
+                if (!running && !still) setRunning(true);
+            } else if (!running) {
+                still = false;
+            } else {
                 if (stoppedAt == 0) stoppedAt = lastAt;
                 if (lastAt - stoppedAt > 20000) setRunning(false);
             }
             tell();
             alarms();
-            if (first) showNote();
+            if (first || !visible && lives == 3) showNote();
         }
 
         private void setRunning(boolean r) {
             running = r;
             stoppedAt = 0;
-            if (r) runningSince = System.currentTimeMillis();
+            if (r) { runningSince = now(); anchor = null; }
             else if (lastFix != null && lastFix.getTime() >= runningSince - 60000) {
                 final Location at = lastFix;
                 disk.execute(new Runnable() {
@@ -472,14 +680,14 @@ public class MonitorService extends Service {
 
         private void alarms() {
             JSONObject al = dev.optJSONObject("alarms");
+            engine.pending = false;
             if (al == null) return;
             update(al.optLong("every", 0) * 3600000);
             List<AlarmEngine.Rule> rules = new ArrayList<AlarmEngine.Rule>();
             rule(rules, al, "lowV", true, 0.1);
             rule(rules, al, "highV", false, 0.1);
             rule(rules, al, "lowSoc", true, 3);
-            rule(rules, al, "lowT", true, 2);
-            rule(rules, al, "highT", false, 2);
+            if (last.temp != Proto.NO_TEMP) { rule(rules, al, "lowT", true, 2); rule(rules, al, "highT", false, 2); }
             if (rules.isEmpty()) return;
             Map<String, Double> v = new HashMap<String, Double>();
             v.put("lowV", last.volts); v.put("highV", last.volts); v.put("lowSoc", (double) soc());
@@ -513,6 +721,7 @@ public class MonitorService extends Service {
 
         String reading() {
             boolean f = "F".equals(cfg.optString("temp"));
+            if (last.temp == Proto.NO_TEMP) return String.format(Locale.getDefault(), "%.2f V, %d %%", last.volts, soc());
             return String.format(Locale.getDefault(), "%.2f V, %d %%, %d °%s", last.volts, soc(),
                     f ? Math.round(last.temp * 1.8 + 32) : (long) last.temp, f ? "F" : "C");
         }
@@ -532,17 +741,28 @@ public class MonitorService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    private String stamp(java.text.DateFormat f, long t) {
+        Date d = new Date(t);
+        return (android.text.format.DateUtils.isToday(t) ? "" : new SimpleDateFormat("d MMM ", Locale.getDefault()).format(d)) + f.format(d);
+    }
+
     private void showNote() { if (!ended) notes.notify(NOTE, note()); }
 
     private Notification note() {
         StringBuilder b = new StringBuilder();
         int on = 0;
+        long seen = 0;
+        java.text.DateFormat f = android.text.format.DateFormat.getTimeFormat(this);
         for (Monitor m : monitors.values()) {
-            if (m.link.state != Link.ON || m.last == null) continue;
-            on++;
+            if (m.last == null || !m.wanted) continue;
+            boolean now = m.link.state == Link.ON;
+            if (now) on++;
+            seen = Math.max(seen, m.lastAt);
             b.append(b.length() == 0 ? "" : "\n").append(m.name()).append(": ").append(m.reading());
+            if (!now && monitors.size() > 1) b.append(", at ").append(stamp(f, m.lastAt));
         }
-        String title = on == 0 ? "Waiting for your battery monitor" : on == 1 ? "1 battery connected" : on + " batteries connected";
+        String title = on == 1 ? "1 battery connected" : on > 1 ? on + " batteries connected"
+                : seen > 0 ? "Battery last seen at " + stamp(f, seen) : "Waiting for your battery monitor";
         return Compat.builder(this, "monitor").setSmallIcon(R.drawable.ic_note).setContentTitle(title)
                 .setContentText(b.toString()).setStyle(new Notification.BigTextStyle().bigText(b.toString()))
                 .setContentIntent(open()).setOngoing(true).setOnlyAlertOnce(true).build();
@@ -551,12 +771,17 @@ public class MonitorService extends Service {
     // ---------------------------------------------------------------- trips by GPS
 
     private boolean gpsOn;
-    private Location lastFix, lastSaved;
+    private Location lastFix, lastSaved, anchor;
+    private long movedAt;
+    /** Engine on without moving this long is taken for a battery charger. */
+    private static final long STILL = 30 * 60000L;
+
+    private boolean wantsGps() { return cfg.optBoolean("gps") && Compat.has(this, "android.permission.ACCESS_FINE_LOCATION"); }
 
     private void updateGps() {
         boolean want = false;
         for (Monitor m : monitors.values()) want |= m.running;
-        want &= cfg.optBoolean("gps") && Compat.has(this, "android.permission.ACCESS_FINE_LOCATION");
+        want &= wantsGps();
         if (want == gpsOn) return;
         LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
         try {
@@ -573,6 +798,7 @@ public class MonitorService extends Service {
         @Override public void onLocationChanged(final Location l) {
             if (l.hasAccuracy() && l.getAccuracy() > 50) return;
             lastFix = l;
+            if (anchor == null || l.distanceTo(anchor) > 100) { anchor = l; movedAt = now(); }
             if (lastSaved != null && l.getTime() - lastSaved.getTime() < 60000 && l.distanceTo(lastSaved) < 15) return;
             lastSaved = l;
             final List<String> ids = new ArrayList<String>();

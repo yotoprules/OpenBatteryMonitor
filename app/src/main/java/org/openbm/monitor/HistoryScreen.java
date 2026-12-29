@@ -34,6 +34,8 @@ final class HistoryScreen extends Screen {
 
     @Override void build() {
         if (!a.haveDevice("History")) return;
+        // The BM2 keeps only voltages
+        if (a.current().model == Proto.BM2) what = "v";
         String id = a.cur, w = what;
         Data from = a.data;
         int first = 1 - (back + 1) * days, span = days;
@@ -77,7 +79,7 @@ final class HistoryScreen extends Screen {
         next.setAlpha(back > 0 ? 1 : .25f);
         c.addView(when);
         u.margin(when, -8, -8, -8, 4);
-        u.choice(c, new String[]{"v", "s", "t"}, new String[]{"Voltage", "Charge", "Temperature"}, what, v -> { what = v; build(); });
+        if (d.model != Proto.BM2) u.choice(c, new String[]{"v", "s", "t"}, new String[]{"Voltage", "Charge", "Temperature"}, what, v -> { what = v; build(); });
 
         boolean v = what.equals("v");
         String unit = v ? " V" : what.equals("s") ? " %" : a.cfg.fahrenheit() ? " °F" : " °C";
@@ -145,7 +147,7 @@ final class HistoryScreen extends Screen {
             java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyy-MM-dd,HH:mm", java.util.Locale.US);
             for (Data.Row r : rows) {
                 b.append("\r\n").append(day.format(new java.util.Date(r.s * 1000))).append(',').append(r.cv / 100).append('.')
-                        .append(r.cv / 10 % 10).append(r.cv % 10).append(',').append(r.soc).append(',').append(r.temp).append(',')
+                        .append(r.cv / 10 % 10).append(r.cv % 10).append(',').append(d.model == Proto.BM2 ? "" : "" + r.soc).append(',').append(d.model == Proto.BM2 ? "" : "" + r.temp).append(',')
                         .append(r.ev == 1 ? "Engine start" : r.ev == 2 ? "Engine stop" : "");
             }
             return b.toString();
