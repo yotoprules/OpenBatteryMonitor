@@ -14,6 +14,8 @@ final class Settings {
     /** Minutes between looks at the batteries while the app is closed, unless it is always connected. */
     int look = Config.LOOK;
     boolean always, awake;
+    /** Names of the Wi-Fi networks to pause on. */
+    final List<String> wifi = new ArrayList<>();
     final List<Device> devices = new ArrayList<>();
 
     static Settings from(String json) {
@@ -30,6 +32,7 @@ final class Settings {
         s.awake = o.optBoolean("awake");
         s.gps = o.optBoolean("gps");
         s.map = o.optBoolean("map", true);
+        s.wifi.addAll(new java.util.TreeSet<>(Wifi.names(o)));
         JSONArray a = Config.devices(o);
         for (int i = 0; i < a.length(); i++) {
             if (a.optJSONObject(i) == null) continue;
@@ -46,7 +49,7 @@ final class Settings {
             JSONArray a = new JSONArray();
             for (Device d : devices) a.put(d.json());
             return new JSONObject().put("v", 2).put("temp", temp).put("theme", theme).put("currency", currency).put("dist", dist)
-                    .put("background", background).put("look", look).put("always", always).put("awake", awake).put("gps", gps).put("map", map).put("devices", a).toString();
+                    .put("background", background).put("look", look).put("always", always).put("awake", awake).put("gps", gps).put("map", map).put("wifi", new JSONArray(wifi)).put("devices", a).toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

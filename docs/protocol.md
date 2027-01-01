@@ -4,6 +4,8 @@ What this app relies on, for firmware 2.2. `Proto.java` and `Session.java` hold 
 
 - History: `D15505 start(3) end(3)`, newest first. The trailer `FFFEFE` carries no length and the last
   packet is not padded, unlike the BM6. Readings fall on odd minutes.
+- Driving counters, in live readings and after an engine stop: hard acceleration and braking. A BM300 Pro with firmware 2.2 sent 0 in every
+  reading and stop seen so far, and the Ancel app reads them without showing them. The app shows them only above 0.
 - History flags, low digit: 8 below zero, 4 stop (next word: driving counters), 2 start, 1 power cut
   (next word: Unix time).
 - Cranking: `D15503 status volts(2) ms(2) unixtime(4) FFFFFE samples FFFEFE`. The BM6 has an age here instead.

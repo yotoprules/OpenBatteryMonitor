@@ -221,6 +221,54 @@ public class ServiceTest {
         assertEquals("exact", 0, shadowOf((AlarmManager) app.getSystemService(Context.ALARM_SERVICE)).peekNextScheduledAlarm().getWindowLengthMs());
     }
 
+    final List<android.net.Network> nets = new ArrayList<>();
+    void wifi(String name) {
+        ShadowConnectivityManager m = shadowOf((android.net.ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE));
+        android.net.wifi.WifiManager w = (android.net.wifi.WifiManager) app.getSystemService(Context.WIFI_SERVICE);
+        w.setWifiEnabled(true);
+        shadowOf(w.getConnectionInfo()).setSSID(name == null ? "<unknown ssid>" : name);
+        shadowOf(w.getConnectionInfo()).setNetworkId(name == null ? -1 : 3);
+        for (android.net.ConnectivityManager.NetworkCallback c : m.getNetworkCallbacks()) {
+            for (android.net.Network n : nets) c.onLost(n);
+            if (name != null) { nets.add(ShadowNetwork.newInstance(70 + nets.size())); c.onAvailable(nets.get(nets.size() - 1)); }
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test public void pausesOnFavouriteWifi() {
+        begin(",\"look\":1,\"wifi\":[\"Home\"]"); pass(60000); assertTrue(connections > 0); pass(40000);
+        wifi("Home"); pass(15000); assertNull(up); zero(); pass(3 * 3600000);
+        assertEquals("no searching at home", 0, searched); assertEquals(0, connections); assertFalse(awake());
+        assertTrue(notice("Paused on your favourite Wi-Fi").contains("12.60 V"));
+        s.setVisible(true); pass(10000); assertNotNull("opening the app connects", up); pass(600000); assertNotNull("and stays", up);
+        s.setVisible(false); pass(70000); assertNull("closed again", up); zero(); pass(3600000); assertEquals(0, searched);
+        wifi(null); pass(15000); assertEquals("connects when the phone leaves", 1, connections); zero(); pass(3600000); assertEquals(55, connections, 6);
+        // A weak Wi-Fi that comes and goes does not make it search all the time
+        zero(); for (int i = 0; i < 180; i++) { wifi("Home"); pass(10000); wifi(null); pass(10000); }
+        System.out.println("closed, flickering Wi-Fi 1 h: " + connections + " connections, searching " + searched / 1000 + " s"); assertTrue(connections <= 62);
+    }
+
+    @Test public void onlyThatWifi() {
+        begin(",\"wifi\":[\"Home\"]"); pass(60000); wifi("Cafe"); zero(); pass(3600000); assertEquals("another network", 12, connections, 1);
+        wifi("<unknown ssid>"); zero(); pass(3600000); assertEquals("a name kept back", 12, connections, 1);
+        Config.prefs(app).edit().putString("config", Config.raw(app).replace("Home", "Cafe")).commit(); wifi("Cafe"); s.reload();
+        zero(); pass(3600000); assertEquals("once chosen", 0, connections);
+        wifi("<unknown ssid>"); s.reload(); zero(); near = true; pass(3600000); assertTrue("a new network without a name", connections > 0);
+    }
+
+    @Test public void letsGoOnWifi() {
+        begin(",\"always\":true,\"wifi\":[\"Home\"]"); pass(60000); assertNotNull(up);
+        wifi("Home"); pass(15000); assertNull("also when always connected", up); zero(); pass(3600000); assertEquals(0, searched);
+        wifi(null); pass(75000); assertNotNull(up); pass(3600000); assertNotNull(up);
+    }
+
+    @Test public void finishesTheDriveOnWifi() {
+        begin(",\"look\":1,\"gps\":true,\"wifi\":[\"Home\"]"); pass(40000); reading = CHARGING; pass(120000); assertNotNull(up);
+        for (int i = 0; i < 5; i++) { move(51 + i * .01); pass(60000); }
+        wifi("Home"); pass(60000); assertNotNull("engine still on", up); zero();
+        reading = LIVE; pass(40000); assertNull("parked", up); pass(3600000); assertEquals(0, searched);
+    }
+
     @Test public void backgroundOff() {
         begin(",\"background\":false"); zero(); pass(3600000); assertEquals(0, searched); assertEquals(0, connections);
     }

@@ -427,4 +427,14 @@ public class ScreensTest {
         j.addListener(new org.junit.internal.TextListener(System.out));
         System.exit(j.run(r).wasSuccessful() ? 0 : 1);
     }
+
+    @Test public void favouriteWifi() throws IOException {
+        demo(); tab("Settings"); has("Your phone is on it now"); flip("Pause on \u201cHome\u201d"); shot("45-wifi");
+        assertEquals(java.util.Arrays.asList("Home"), Settings.from(a.data.config()).wifi);
+        flip("Pause on \u201cHome\u201d"); assertTrue(Settings.from(a.data.config()).wifi.isEmpty());
+        // Kept in the list away from home, so it can be taken off
+        flip("Pause on \u201cHome\u201d"); a.env.wifi = null; a.now.build(); has("Join a Wi-Fi"); has("Pause on \u201cHome\u201d"); hasNot("Your phone is on it now");
+        a.env.wifi = ""; a.env.locSwitch = false; a.now.build(); has("turn on your phone's location");
+        a.env.loc = false; a.now.build(); has("Tap to allow location");
+    }
 }

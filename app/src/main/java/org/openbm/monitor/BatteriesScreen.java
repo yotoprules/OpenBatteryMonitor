@@ -157,8 +157,10 @@ final class BatteriesScreen extends Screen {
             chart.set(r, start, end);
         } else chart.set(r, null, null);
         details.removeAllViews();
-        u.figures(details, "Hard accelerations", has && d.model != Proto.BM2 ? "" + s.acc : "–", "Hard braking", has && d.model != Proto.BM2 ? "" + s.dec : "–",
-                "Signal", s != null && s.connected() && s.rssi != 0 ? s.rssi + " dBm" : "–");
+        String signal = s != null && s.connected() && s.rssi != 0 ? s.rssi + " dBm" : "–";
+        // The BM300 Pro has room for these counts, but seems to always send 0.
+        if (has && s.acc + s.dec > 0) u.figures(details, "Signal", signal, "Hard accelerations", "" + s.acc, "Hard braking", "" + s.dec);
+        else u.figures(details, "Signal", signal);
         if (s != null && !s.fw.isEmpty()) u.margin(u.text(details, "Monitor firmware " + s.fw, 14, u.soft), 0, 12, 0, 0);
     }
 

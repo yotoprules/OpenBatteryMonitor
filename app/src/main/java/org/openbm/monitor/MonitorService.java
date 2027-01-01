@@ -64,6 +64,9 @@ public class MonitorService extends Service {
     private boolean visible, ended;
     private AlarmManager clock;
     private PowerManager.WakeLock awake;
+    private Wifi wifi;
+    /** On a chosen Wi-Fi: with the app closed, nothing is searched for. */
+    private boolean home;
 
     /** Moved on by the tests. */
     static long ahead;
@@ -101,6 +104,7 @@ public class MonitorService extends Service {
         clock = (AlarmManager) getSystemService(ALARM_SERVICE);
         awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OpenBM:look");
         awake.setReferenceCounted(false);
+        wifi = new Wifi(this, h, new Runnable() { @Override public void run() { wifiChanged(); } });
         registerReceiver(radio, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
         h.postDelayed(minute, 60000);
     }
@@ -117,7 +121,7 @@ public class MonitorService extends Service {
 
     private void goForeground() {
         Notification n = note();
-        boolean gps = cfg.optBoolean("gps") && Compat.has(this, "android.permission.ACCESS_FINE_LOCATION");
+        boolean gps = (cfg.optBoolean("gps") || !Wifi.names(cfg).isEmpty()) && Compat.has(this, "android.permission.ACCESS_FINE_LOCATION");
         // Below Android 12 the scan itself counts as using location.
         if (android.os.Build.VERSION.SDK_INT < 31) gps = Compat.has(this, "android.permission.ACCESS_FINE_LOCATION");
         if (gps && Compat.startForeground(this, NOTE, n, Compat.TYPE_LOCATION | Compat.TYPE_CONNECTED_DEVICE)) return;
@@ -133,6 +137,7 @@ public class MonitorService extends Service {
         for (Monitor m : new ArrayList<Monitor>(monitors.values())) { m.wanted = false; m.link.close("stopped"); }
         monitors.clear();
         updateGps();
+        wifi.stop();
         unregisterReceiver(radio);
         disk.shutdown();
         super.onDestroy();
@@ -210,6 +215,8 @@ public class MonitorService extends Service {
             if (m == null) { m = new Monitor(e.getKey()); monitors.put(e.getKey(), m); }
             m.configure(e.getValue());
         }
+        wifi.choose(cfg);
+        wifiChanged();
         restartScan = true;
         updateScan();
         updateGps();
@@ -231,12 +238,40 @@ public class MonitorService extends Service {
     private long scanUntil, linger, lastCheck, next;
     private int idle; // checks in a row, started by movement, that found nothing
 
+    private static final long HOME = 15 * 60000L;
+
+    /** Came to a chosen Wi-Fi, or left it. A drive being recorded is finished first. */
+    private void wifiChanged() {
+        boolean was = home;
+        home = wifi.favourite();
+        if (home == was) return;
+        log(home ? "on a favourite Wi-Fi" : "left the favourite Wi-Fi");
+        if (!home) for (Monitor m : monitors.values()) { m.drops = m.missed = 0; m.still = false; }
+        if (ended || visible || !background()) return;
+        if (home) {
+            updateScan();
+            check("to let go");
+        } else {
+            // A weak Wi-Fi can come and go.
+            long wait = lastCheck + 60000 - now();
+            if (wait <= 0) check("left the Wi-Fi"); else schedule(wait);
+        }
+        showNote();
+    }
+
+    private boolean linked() {
+        for (Monitor m : monitors.values()) if (m.link.state != Link.OFF) return true;
+        return false;
+    }
+
     private boolean background() { return cfg.optBoolean("background", true); }
     /** Milliseconds between checks; 0 to stay connected. */
     private long every() { return Config.look(cfg) * 60000L; }
 
     void check(String why) {
         if (ended || visible || checking || !background()) return;
+        home = wifi.favourite();
+        if (home && !linked()) { schedule(HOME); showNote(); return; } // the alarm is only in case Android says nothing
         BluetoothAdapter a = adapter();
         if (a == null || !a.isEnabled() || !Compat.canUseBluetooth(this)) { schedule(pause()); return; }
         log("look: " + why);
@@ -263,7 +298,7 @@ public class MonitorService extends Service {
             boolean busy = false, holding = false;
             for (Monitor m : new ArrayList<Monitor>(monitors.values())) {
                 if (!m.wanted || m.checked) continue;
-                if (m.link.state == Link.OFF) busy |= checking && now < scanUntil && m.tries < TRIES;
+                if (m.link.state == Link.OFF) busy |= !home && checking && now < scanUntil && m.tries < TRIES;
                 else if (m.link.state == Link.CONNECTING) busy = true;
                 else if (m.hold()) holding = true;
                 else if (now < linger || !m.satisfied(now)) busy = true;
@@ -297,6 +332,7 @@ public class MonitorService extends Service {
     private static final long AWAY = 10 * 60000L;
 
     private long pause() {
+        if (home) return HOME;
         long p = usual();
         boolean away = true;
         int missed = 99;
@@ -344,7 +380,7 @@ public class MonitorService extends Service {
     private void watchMovement() {
         boolean away = false; // moving may bring the monitor back within reach
         for (Monitor m : monitors.values()) away |= m.wanted && m.missed > 2;
-        if (armed || !wantsGps() && !away) return;
+        if (armed || home || !wantsGps() && !away) return;
         SensorManager s = (SensorManager) getSystemService(SENSOR_SERVICE);
         Sensor motion = s == null ? null : s.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);
         armed = motion != null && s.requestTriggerSensor(movement, motion);
@@ -353,7 +389,7 @@ public class MonitorService extends Service {
     private final TriggerEventListener movement = new TriggerEventListener() {
         @Override public void onTrigger(TriggerEvent e) {
             armed = false;
-            if (ended || visible || checking) return;
+            if (ended || visible || checking || home) return;
             for (Monitor m : monitors.values()) m.still = false;
             // Further apart while walking about with no monitor near
             long wait = lastCheck + Math.min(6, 3 + idle) * 60000L - now();
@@ -412,7 +448,7 @@ public class MonitorService extends Service {
             if (m.link.state == Link.CONNECTING) busy = true;
             if (m.wanted && m.link.state == Link.OFF && (visible || !m.checked && m.tries < TRIES)) f.add(new ScanFilter.Builder().setDeviceAddress(m.id).build());
         }
-        if (!visible && !(checking && now() < scanUntil)) f.clear();
+        if (!visible && (home || !(checking && now() < scanUntil))) f.clear();
         if (busy || f.isEmpty()) { stopScan(); return; }
         if (scanning != null && !restartScan) return;
         // Android blocks apps that start more than five scans in 30 seconds.
@@ -499,7 +535,7 @@ public class MonitorService extends Service {
 
         /** Worth staying connected to with the app closed. */
         boolean hold() {
-            if (every() == 0) return true;
+            if (every() == 0 && !home) return true;
             return running && wantsGps() && now() - Math.max(runningSince, movedAt) < STILL;
         }
 
@@ -790,6 +826,7 @@ public class MonitorService extends Service {
             if (!now && monitors.size() > 1) b.append(", at ").append(stamp(f, m.lastAt));
         }
         String title = on == 1 ? "1 battery connected" : on > 1 ? on + " batteries connected"
+                : home && !visible ? "Paused on your favourite Wi-Fi"
                 : seen > 0 ? "Battery last seen at " + stamp(f, seen) : "Waiting for your battery monitor";
         return Compat.builder(this, "monitor").setSmallIcon(R.drawable.ic_note).setContentTitle(title)
                 .setContentText(b.toString()).setStyle(new Notification.BigTextStyle().bigText(b.toString()))

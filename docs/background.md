@@ -12,6 +12,13 @@ readings and any engine start, and disconnects.
   the usual time.
 - After three looks without success the waits double, up to ten minutes or the usual time if that is longer. The motion detector
   shortens them again.
+- On a Wi-Fi chosen in the settings there are no looks and no alarms with the app closed. A drive being recorded is finished first. After
+  leaving the Wi-Fi a look starts at once, or a minute after the last one, so a weak Wi-Fi that comes and goes does not cause many.
+
+## Recognising a Wi-Fi
+
+Android treats the name of a Wi-Fi as a hint to where you are. It needs the location permission and the phone's location switch. After a
+restart of the phone it also needs location allowed all the time, until the app is opened. Without a name the looks carry on as usual.
 
 ## Being on time
 

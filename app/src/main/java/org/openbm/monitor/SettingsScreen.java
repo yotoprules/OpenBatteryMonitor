@@ -34,6 +34,7 @@ final class SettingsScreen extends Screen {
             a.body.postDelayed(() -> { if (showing()) build(); }, 250);
         });
         if (!s.always) every(u, c, s);
+        wifi(u, c, s);
         u.toggle(c, "Record routes and parking", "Uses location while the engine runs. The record stays on this phone. The first minutes of a drive can be missing if the app is closed.", s.gps, v -> {
             s.gps = v;
             a.save();
@@ -41,7 +42,7 @@ final class SettingsScreen extends Screen {
             a.body.postDelayed(() -> { if (showing()) build(); }, 250); // after the switch has moved
         });
         if (s.gps && !a.env.loc) u.item(c, "Allow location", "Not allowed yet, so routes are not being recorded", () -> a.ask("location"));
-        else if (s.gps && !a.env.locAlways) u.item(c, "Allow location all the time", "Lets routes record after the phone restarts", () -> a.ask("always"));
+        else if ((s.gps || !s.wifi.isEmpty()) && !a.env.locAlways) u.item(c, "Allow location all the time", "Lets OpenBM record routes and recognise your Wi-Fi after the phone restarts", () -> a.ask("always"));
         if (!a.env.note) u.item(c, "Allow notifications", "Alarms cannot be shown until you do", () -> a.ask("notifications"));
         u.item(c, "Battery optimisation", a.env.exempt ? "OpenBM is exempt, so it can check on time"
                         : "Not exempt. While your phone sleeps, Android can then hold checks back to about every 9 minutes, or longer if you rarely open OpenBM.",
@@ -91,6 +92,32 @@ final class SettingsScreen extends Screen {
                 () -> a.launch(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/yotoprules/OpenBatteryMonitor"))));
         if (!a.data.demo()) u.item(c, "Try the demo", "Look around with made-up batteries", () -> a.boot(true));
         u.small(body, "OpenBM " + a.version() + ". An unofficial app, not made or supported by Ancel. Only the map uses the internet. Maps by OpenFreeMap, © OpenMapTiles, data from OpenStreetMap and its contributors (openstreetmap.org/copyright). Built on protocol work published by slydiman, bmgateway, antonkostryukov, bm6-pro, zm6-battery-monitor, KrystianD, haxrob and batmon-ha. Barcode reading by ZXing (Apache 2.0).");
+    }
+
+    /** One switch for each chosen network, and one for the network in use. */
+    private void wifi(Ui u, LinearLayout c, Settings s) {
+        if (!s.background) return;
+        String now = a.env.wifi;
+        boolean named = now != null && !now.isEmpty();
+        String about = "While the app is closed and your phone is on a Wi-Fi you choose, OpenBM leaves the battery alone. It cannot warn you then. "
+                + "It starts again when you leave the Wi-Fi or open the app.";
+        if (!a.env.loc) {
+            u.item(c, "Pause on favourite Wi-Fi", about + " Tap to allow location, which Android needs to tell OpenBM the Wi-Fi's name.", () -> a.ask("location"));
+        } else if (now != null && !named && !a.env.locSwitch) {
+            u.item(c, "Pause on favourite Wi-Fi", about + " Tap to turn on your phone's location, which Android needs to tell OpenBM the Wi-Fi's name.",
+                    () -> a.launch(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)));
+        } else {
+            u.item(c, "Pause on favourite Wi-Fi", named ? about : about + (now == null ? " Join a Wi-Fi to choose it." : " Android does not say which Wi-Fi this is."), null);
+        }
+        java.util.TreeSet<String> all = new java.util.TreeSet<>(s.wifi);
+        if (named) all.add(now);
+        for (String n : all) {
+            u.toggle(c, "Pause on \u201c" + n + "\u201d", n.equals(now) ? "Your phone is on it now" : "", s.wifi.contains(n), v -> {
+                s.wifi.remove(n);
+                if (v) s.wifi.add(n);
+                a.save();
+            });
+        }
     }
 
     private void every(Ui u, LinearLayout c, Settings s) {

@@ -135,6 +135,7 @@ final class DemoData implements Data {
         Env e = new Env();
         e.bt = e.btPerm = e.note = e.loc = e.locAlways = true;
         e.sdk = 34;
+        e.wifi = "Home";
         return e;
     }
 
