@@ -22,6 +22,8 @@ OpenBatteryMonitor is not made or supported by Ancel. It has been used with one 
 - Sets the battery type, or your own voltage table for lead-acid and lithium
 - Watches several batteries
 - Checks the battery every so often while it is closed, to go easy on your phone's battery
+- Can pause while your phone is on a Wi-Fi you choose, such as the one at home
+- Can keep the screen on while it is open
 - Has a light and a dark theme, km or miles, and Celsius or Fahrenheit
 - Has a demo, so you can look around without a monitor
 
@@ -62,7 +64,8 @@ OpenBM doesn't update itself. To update, install a newer release over it. Your b
 
 - **Alarms**: allow notifications, and set the limits with the pencil at the top of the battery screen.
 - **Routes and parking**: turn on **Record routes and parking** in the settings. It is off until you do.
-- **Checks while the app is closed**: every 15 minutes, unless you choose another time under **Look at the battery every** in the settings.
+- **Checks while the app is closed**: every 5 minutes, unless you choose another time from 1 to 60 minutes in the settings, or **Always stay connected**. For checks that are on time while your phone sleeps, exempt OpenBM under **Battery optimisation**.
+- **Pause at home**: while your phone is on your home Wi-Fi, turn on its switch under **Pause on favourite Wi-Fi** in the settings. With the app closed, OpenBM then does nothing until you leave that Wi-Fi or open the app. It can't warn you during that time. Android only tells apps the name of a Wi-Fi while location is allowed and on.
 - **If your phone keeps stopping it**: exempt OpenBM under **Battery optimisation** in the settings.
 
 To use the Ancel app again, choose **Release the connection** on the battery screen first.
@@ -111,10 +114,11 @@ If your phone's own backup is on, Android may include the app's data in it.
 | Permission | What it is for |
 |---|---|
 | Bluetooth | Talking to the monitor. Before Android 12, this comes under Location |
-| Location | Routes and parking, only if you turn them on |
+| Location | Routes and parking, and the name of your Wi-Fi, only if you turn those on |
 | Camera | Scanning the barcode on the monitor |
 | Notifications | Alarms and battery updates |
 | Internet | The map |
+| Wi-Fi and network state | Pausing on a Wi-Fi you choose |
 
 It also keeps the phone awake for the few seconds that a check takes.
 

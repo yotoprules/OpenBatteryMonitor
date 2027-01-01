@@ -14,7 +14,7 @@ D8=${D8:-tools/r8.jar}
 KEY=${KEY:-openbm.keystore}
 PASSFILE=${PASSFILE:-$KEY.pass}
 [ -f "$KEY" ] || [ -f "$PASSFILE" ] || (umask 077; head -c 24 /dev/urandom | base64 > "$PASSFILE")
-VER=1.5.0; CODE=7
+VER=1.6.0; CODE=8
 S=app/src/main; B=build/apk
 [ -f "$D8" ] || curl -fsSL -o "$D8" https://storage.googleapis.com/r8-releases/raw/8.7.18/r8lib.jar
 rm -rf $B; mkdir -p $B/gen $B/stubs $B/classes $B/dex

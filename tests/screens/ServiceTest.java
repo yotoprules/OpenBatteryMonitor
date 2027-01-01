@@ -91,6 +91,8 @@ public class ServiceTest {
     }
 
     byte[] seen;
+    int saved;
+    long lastSaved() { return Config.prefs(app).getLong("sync2_" + ID, 0); }
     void talk() {
         byte[] w = shadowOf(up).getLatestWrittenBytes();
         if (w != null && w.length == 16 && w != seen) {
@@ -102,6 +104,11 @@ public class ServiceTest {
             if (c.startsWith("d15507")) reply("d15507ff000000000000000000000000");
             if (c.startsWith("d15505")) { historyAsked++; reply("d1550500010000000000000000000000"); reply("53b620f0000000000000000000000000"); reply("fffefe00000000000000000000000000"); }
             if (c.startsWith("d15507")) next = SystemClock.elapsedRealtime() + 1000;
+        }
+        // Saving takes real time, while an hour here takes a moment
+        if (historyAsked > saved && replies.isEmpty() && up != null) {
+            saved = historyAsked;
+            for (int i = 0; i < 300 && lastSaved() < MonitorService.now() - 60000; i++) { try { Thread.sleep(10); } catch (InterruptedException e) {} shadowOf(Looper.getMainLooper()).idle(); }
         }
         if (next != 0 && SystemClock.elapsedRealtime() >= next) { next += 1000; reply(reading); }
         while (up != null && !replies.isEmpty()) {
@@ -117,7 +124,7 @@ public class ServiceTest {
         replies.add(Proto.encrypt(b));
     }
     void lose() { drops++; near = false; shadowOf(dev).simulateGattConnectionChange(8, BluetoothProfile.STATE_DISCONNECTED); up = null; shadowOf(Looper.getMainLooper()).idle(); }
-    void zero() { connections = 0; searched = connected = 0; historyAsked = 0; sent.clear(); }
+    void zero() { connections = 0; searched = connected = 0; historyAsked = saved = 0; sent.clear(); }
     String notice(String channelText) {
         for (Notification n : shadowOf((NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE)).getAllNotifications())
             if ((n.extras.getString("android.title") + "").contains(channelText)) return n.extras.getString("android.title") + "|" + n.extras.getCharSequence("android.text");
@@ -126,7 +133,7 @@ public class ServiceTest {
     boolean awake() { PowerManager.WakeLock w = ShadowPowerManager.getLatestWakeLock(); return w != null && w.isHeld(); }
 
     @Test public void restsWhileTheAppIsClosed() {
-        begin(""); pass(60000);
+        begin(",\"look\":15"); pass(60000);
         assertEquals(1, connections); assertNull("let go", up); assertFalse(awake());
         assertTrue(notice("last seen"), notice("last seen").contains("12.60 V, 92 %"));
         zero(); pass(4 * 3600000);
@@ -147,13 +154,13 @@ public class ServiceTest {
     }
 
     @Test public void notFound() {
-        near = false; begin(""); zero(); pass(60000); pass(4 * 3600000);
+        near = false; begin(",\"look\":15"); zero(); pass(60000); pass(4 * 3600000);
         assertTrue("searched for " + searched, searched <= 17 * 16000); assertTrue(searched >= 14 * 8000); assertEquals(0, connections); assertFalse(awake());
         near = true; pass(16 * 60000); assertEquals(1, connections);
     }
 
     @Test public void alwaysOnBacksOff() {
-        begin(",\"check\":0"); pass(60000); assertNotNull(up); assertFalse("no need to hold the phone awake", awake());
+        begin(",\"always\":true"); pass(60000); assertNotNull(up); assertFalse("no need to hold the phone awake", awake());
         zero(); pass(3600000); assertEquals("one connection all along", 0, connections); assertEquals(3600000, connected, 1000);
         // On the edge of the range: every link is lost after 20 seconds
         zero(); int n = 0;
@@ -174,7 +181,7 @@ public class ServiceTest {
         assertEquals("parked", 1, Store.get(app).events(ID, "park", 5).size());
         // A charger looks like a running engine, but goes nowhere
         reading = CHARGING; pass(60 * 60000); assertNull("let go of the charger", up);
-        zero(); pass(2 * 3600000); assertTrue("connected for " + connected, connected < 8 * 20000);
+        zero(); pass(2 * 3600000); assertTrue("connected for " + connected, connected < 25 * 12000);
     }
     void move(double lat) {
         android.location.Location l = new android.location.Location("gps");
@@ -186,6 +193,80 @@ public class ServiceTest {
         begin(""); pass(60000); assertNull(notice("Low voltage"));
         reading = LOW; pass(17 * 60000);
         assertNotNull("told at the first look", notice("Low voltage")); assertNull(up); assertFalse(awake());
+    }
+
+    @Test public void fiveMinutesToBeginWith() {
+        begin(",\"check\":15"); pass(60000); zero(); pass(3600000); assertEquals(12, connections, 1);
+        System.out.println("closed, every 5: connected " + connected / 1000 + " s, searching " + searched / 1000 + " s");
+    }
+
+    @Test public void everyMinute() {
+        begin(",\"look\":1"); pass(60000); zero(); pass(3600000); assertEquals(55, connections, 6); assertEquals(0, historyAsked);
+        System.out.println("closed, every 1: connected " + connected / 1000 + " s, searching " + searched / 1000 + " s");
+        near = false; pass(30 * 60000); zero(); pass(3 * 3600000);
+        System.out.println("closed, every 1, away 1 h: searching " + searched / 3000 + " s");
+        assertTrue("searched for " + searched, searched <= 19 * 16000);
+        near = true; pass(11 * 60000); assertTrue("found again", connections >= 1);
+        zero(); pass(10 * 60000); assertEquals("and back to every minute", 9, connections, 2);
+        // Barely in reach: each link is lost after two seconds
+        zero(); int n = 0;
+        for (long t = 0; t < 3600000; t += 1000) { near = true; pass(1000); if (up != null && ++n % 2 == 0) lose(); }
+        System.out.println("closed, every 1, edge: " + connections + " connections, searching " + searched / 1000 + " s");
+        assertTrue("connected " + connections + " times", connections < 60);
+    }
+
+    @Test public void onTimeWhenExempt() {
+        begin(",\"look\":1"); shadowOf((PowerManager) app.getSystemService(Context.POWER_SERVICE)).setIgnoringBatteryOptimizations(app.getPackageName(), true);
+        pass(150000);
+        assertEquals("exact", 0, shadowOf((AlarmManager) app.getSystemService(Context.ALARM_SERVICE)).peekNextScheduledAlarm().getWindowLengthMs());
+    }
+
+    final List<android.net.Network> nets = new ArrayList<>();
+    void wifi(String name) {
+        ShadowConnectivityManager m = shadowOf((android.net.ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE));
+        android.net.wifi.WifiManager w = (android.net.wifi.WifiManager) app.getSystemService(Context.WIFI_SERVICE);
+        w.setWifiEnabled(true);
+        shadowOf(w.getConnectionInfo()).setSSID(name == null ? "<unknown ssid>" : name);
+        shadowOf(w.getConnectionInfo()).setNetworkId(name == null ? -1 : 3);
+        for (android.net.ConnectivityManager.NetworkCallback c : m.getNetworkCallbacks()) {
+            for (android.net.Network n : nets) c.onLost(n);
+            if (name != null) { nets.add(ShadowNetwork.newInstance(70 + nets.size())); c.onAvailable(nets.get(nets.size() - 1)); }
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test public void pausesOnFavouriteWifi() {
+        begin(",\"look\":1,\"wifi\":[\"Home\"]"); pass(60000); assertTrue(connections > 0); pass(40000);
+        wifi("Home"); pass(15000); assertNull(up); zero(); pass(3 * 3600000);
+        assertEquals("no searching at home", 0, searched); assertEquals(0, connections); assertFalse(awake());
+        assertTrue(notice("Paused on your favourite Wi-Fi").contains("12.60 V"));
+        s.setVisible(true); pass(10000); assertNotNull("opening the app connects", up); pass(600000); assertNotNull("and stays", up);
+        s.setVisible(false); pass(70000); assertNull("closed again", up); zero(); pass(3600000); assertEquals(0, searched);
+        wifi(null); pass(15000); assertEquals("connects when the phone leaves", 1, connections); zero(); pass(3600000); assertEquals(55, connections, 6);
+        // A weak Wi-Fi that comes and goes does not make it search all the time
+        zero(); for (int i = 0; i < 180; i++) { wifi("Home"); pass(10000); wifi(null); pass(10000); }
+        System.out.println("closed, flickering Wi-Fi 1 h: " + connections + " connections, searching " + searched / 1000 + " s"); assertTrue(connections <= 62);
+    }
+
+    @Test public void onlyThatWifi() {
+        begin(",\"wifi\":[\"Home\"]"); pass(60000); wifi("Cafe"); zero(); pass(3600000); assertEquals("another network", 12, connections, 1);
+        wifi("<unknown ssid>"); zero(); pass(3600000); assertEquals("a name kept back", 12, connections, 1);
+        Config.prefs(app).edit().putString("config", Config.raw(app).replace("Home", "Cafe")).commit(); wifi("Cafe"); s.reload();
+        zero(); pass(3600000); assertEquals("once chosen", 0, connections);
+        wifi("<unknown ssid>"); s.reload(); zero(); near = true; pass(3600000); assertTrue("a new network without a name", connections > 0);
+    }
+
+    @Test public void letsGoOnWifi() {
+        begin(",\"always\":true,\"wifi\":[\"Home\"]"); pass(60000); assertNotNull(up);
+        wifi("Home"); pass(15000); assertNull("also when always connected", up); zero(); pass(3600000); assertEquals(0, searched);
+        wifi(null); pass(75000); assertNotNull(up); pass(3600000); assertNotNull(up);
+    }
+
+    @Test public void finishesTheDriveOnWifi() {
+        begin(",\"look\":1,\"gps\":true,\"wifi\":[\"Home\"]"); pass(40000); reading = CHARGING; pass(120000); assertNotNull(up);
+        for (int i = 0; i < 5; i++) { move(51 + i * .01); pass(60000); }
+        wifi("Home"); pass(60000); assertNotNull("engine still on", up); zero();
+        reading = LIVE; pass(40000); assertNull("parked", up); pass(3600000); assertEquals(0, searched);
     }
 
     @Test public void backgroundOff() {

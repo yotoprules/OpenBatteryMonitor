@@ -83,6 +83,9 @@ final class PhoneData implements Data, MonitorService.Ui {
         e.loc = Compat.has(c, "android.permission.ACCESS_FINE_LOCATION");
         e.locAlways = e.sdk < 29 || Compat.has(c, "android.permission.ACCESS_BACKGROUND_LOCATION");
         e.locOff = e.sdk < 31 && !lm.isProviderEnabled(LocationManager.GPS_PROVIDER) && !lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        e.exempt = ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).isIgnoringBatteryOptimizations(c.getPackageName());
+        e.wifi = Wifi.name(c);
+        e.locSwitch = Wifi.locationOn(c);
         return e;
     }
 

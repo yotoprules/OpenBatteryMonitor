@@ -24,6 +24,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Keeps the phone awake for the few seconds of a background look at the battery. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- To pause on the Wi-Fi networks chosen in the settings. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <!-- Lets the app see whether the phone has a data usage page for single apps. -->
     <queries>

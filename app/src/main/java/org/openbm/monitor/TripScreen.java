@@ -47,8 +47,8 @@ final class TripScreen extends Screen {
         u.heading(c, Fmt.date(t.start));
         u.text(c, a.fmt.time(t.start) + (t.end != 0 ? " to " + a.fmt.time(t.end) : ""), 16, u.soft);
         u.figures(c, "Time", t.end == 0 ? "–" : Fmt.duration(t.minutes()), "Distance", t.km > 0 ? a.fmt.distance(t.km, 1) : "–",
-                "Fuel cost", t.km > 0 ? a.fmt.money(t.fuel) : "–", "Average voltage", Fmt.volts(t.avg),
-                "Hard accelerations", "" + t.acc, "Hard braking", "" + t.dec);
+                "Fuel cost", t.km > 0 ? a.fmt.money(t.fuel) : "–", "Average voltage", Fmt.volts(t.avg));
+        if (t.acc + t.dec > 0) u.figures(c, "Hard accelerations", "" + t.acc, "Hard braking", "" + t.dec);
 
         c = u.card(body);
         u.margin(u.heading(c, "Notes and costs"), 0, 0, 0, 10);
