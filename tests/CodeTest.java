@@ -18,7 +18,9 @@ public class CodeTest {
         return g;
     }
     public static void main(String[] args) throws Exception {
-        CodeReader c = new CodeReader(); java.util.Random r = new java.util.Random(1); int n = 0;
+        java.util.Random r = new java.util.Random(1); int n = 0;
+        for (boolean old : new boolean[]{false, true}) { // as on Android 6
+        CodeReader c = new CodeReader(old);
         for (BarcodeFormat f : new BarcodeFormat[]{BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.QR_CODE})
             for (boolean t : new boolean[]{false, true}) {
                 String got = c.read(photo(f, "50547B123456", t, r), 1280, 720);
@@ -27,6 +29,8 @@ public class CodeTest {
             }
         if (c.read(photo(BarcodeFormat.CODE_128, "5012345678900", false, r), 1280, 720) != null) throw new AssertionError("took another product's barcode");
         if (c.read(new byte[1280 * 720 * 3 / 2], 1280, 720) != null) throw new AssertionError("blank");
-        System.out.println(n + 2 + " barcode checks passed");
+        n += 2;
+        }
+        System.out.println(n + " barcode checks passed");
     }
 }

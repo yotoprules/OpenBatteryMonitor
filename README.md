@@ -41,7 +41,7 @@ The pictures show version 1.4.1 with its built-in demo. The batteries, trips and
 
 ## Setup guide
 
-You need one of the [supported monitors](#supported-monitors), and a phone or tablet with Android 8 or newer and Bluetooth.
+You need one of the [supported monitors](#supported-monitors), and a phone or tablet with Android 6 or newer and Bluetooth.
 
 ### 1. Fit the monitor
 
@@ -92,10 +92,13 @@ This is about the BM300 Pro. Tried on a real one on 28 and 29 December 2026. "An
 | Charging test with ripple | Ancel app, not yet tried. Falls back to live readings |
 | Power-cut markers in the history | Ancel app, not yet seen |
 
+Android 6 and 7 came with version 1.7. They were only tried in an emulator, which has no Bluetooth, so nobody has connected a monitor with them yet.
+
 ## Good to know
 
 - Bluetooth only reaches a few metres to a few rooms. Live readings and alarms need your phone near the battery. The history catches up when you come back.
 - With the app closed, an alarm can come as late as the time between two checks, or a little more. A recorded route can miss its first minutes. More is in [docs/background.md](docs/background.md).
+- On Android 6, checks can be about 9 minutes apart while your phone sleeps, even if OpenBM is exempt from battery optimisation.
 - OpenBM can't update the monitor's firmware, because a failed update could ruin it. It also never sends the command that locks or unlocks a monitor.
 - It sets the BM300 Pro's clock each time it connects.
 - The battery type is saved in the monitor. The Ancel app sets its own choice again whenever it connects.
@@ -119,6 +122,7 @@ If your phone's own backup is on, Android may include the app's data in it.
 | Notifications | Alarms and battery updates |
 | Internet | The map |
 | Wi-Fi and network state | Pausing on a Wi-Fi you choose |
+| Vibration | Alarms, on Android 6 and 7 only |
 
 It also keeps the phone awake for the few seconds that a check takes.
 
@@ -132,7 +136,7 @@ On Ubuntu, install the packages listed at the top of `build.sh`, then run `./bui
 
 An app you build yourself has another signature, so Android only installs it after you remove the published one, which also deletes its records. `build.sh` makes a signing key when there is none. Keep `openbm.keystore` and `openbm.keystore.pass` private.
 
-Run the tests with `tests/run.sh` for the protocol, and `tests/screens.sh` for the real screens on a simulated Android 14. The second one also saves pictures of them, and lists what it needs at the top.
+Run the tests with `tests/run.sh` for the protocol, and `tests/screens.sh` for the real screens on a simulated Android 14 and the background checks on 7 and 14. The second one also saves pictures of them, and lists what it needs at the top.
 
 The screens are native Android views in Java. The only library is ZXing, for barcodes. These are in `app/src/main/java/org/openbm/monitor`:
 
@@ -147,6 +151,7 @@ The screens are native Android views in Java. The only library is ZXing, for bar
 | `Ui`, `*View`, `Flow` | colours, shared parts and drawings |
 | `Data`, `PhoneData`, `DemoData` | what the screens ask for, answered by the phone or the demo |
 | `MapServer` | the only class that uses the internet |
+| `Roots` | lets Android 6 and 7 trust the map server's certificate |
 | `Maps`, `MapTile`, `MapBox` | the map |
 | `ScanActivity`, `CodeReader` | barcode scanning |
 

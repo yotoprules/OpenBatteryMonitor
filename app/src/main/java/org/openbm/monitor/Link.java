@@ -143,6 +143,8 @@ final class Link extends BluetoothGattCallback {
                         ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                         : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
                 gatt.setCharacteristicNotification(in, true);
+                // Android 6 writes the subscription below in this way, and could otherwise choose one without an answer.
+                in.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
                 d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
                 if (!gatt.writeDescriptor(d)) close("could not subscribe");
             }

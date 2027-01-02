@@ -418,7 +418,7 @@ public class ScreensTest {
         if (only.length > 0) r = r.filterWith(new org.junit.runner.manipulation.Filter() {
             @Override public boolean shouldRun(org.junit.runner.Description d) {
                 if (d.getMethodName() == null) return true;
-                for (String s : only) if (d.getMethodName().equals(s)) return true;
+                for (String s : only) if (d.getMethodName().replaceAll("\\[.*", "").equals(s)) return true; // also on other versions, as "name[23]"
                 return false;
             }
             @Override public String describe() { return "named"; }

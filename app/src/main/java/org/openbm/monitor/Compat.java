@@ -17,7 +17,11 @@ final class Compat {
 
     private Compat() {}
 
+    /** Before Android 8 there are no channels, and each notification says itself how loud it is. */
+    static boolean channels() { return Build.VERSION.SDK_INT >= 26; }
+
     static void channel(Context c, String id, String name, String about, int importance) {
+        if (!channels()) return;
         try {
             Class<?> k = Class.forName("android.app.NotificationChannel");
             Object ch = k.getConstructor(String.class, CharSequence.class, int.class)
@@ -30,7 +34,14 @@ final class Compat {
         }
     }
 
+    @SuppressWarnings("deprecation")
     static Notification.Builder builder(Context c, String channel) {
+        if (!channels()) {
+            boolean loud = channel.equals("alarm");
+            return new Notification.Builder(c).setShowWhen(!channel.equals("monitor"))
+                    .setPriority(loud ? Notification.PRIORITY_HIGH : Notification.PRIORITY_LOW)
+                    .setDefaults(loud ? Notification.DEFAULT_ALL : 0);
+        }
         try {
             return Notification.Builder.class.getConstructor(Context.class, String.class).newInstance(c, channel);
         } catch (Exception e) {
@@ -39,6 +50,7 @@ final class Compat {
     }
 
     static void startForegroundService(Context c, Intent i) {
+        if (Build.VERSION.SDK_INT < 26) { c.startService(i); return; }
         try {
             Context.class.getMethod("startForegroundService", Intent.class).invoke(c, i);
         } catch (Exception e) {

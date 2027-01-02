@@ -22,7 +22,7 @@ import java.util.List;
 /** Reads the barcode on a monitor's case. Pictures are looked at in memory and never kept. */
 @SuppressWarnings("deprecation") // the older camera API is far simpler and works on every phone
 public class ScanActivity extends Activity implements SurfaceHolder.Callback, Camera.PreviewCallback {
-    private final CodeReader reader = new CodeReader();
+    private final CodeReader reader = new CodeReader(android.os.Build.VERSION.SDK_INT < 24);
     private Camera camera;
     private SurfaceView view;
     private TextView hint;

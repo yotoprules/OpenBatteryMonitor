@@ -10,7 +10,7 @@ APK=releases/OpenBM-$V.apk
 [ -f "$APK" ] || { echo "There is no $APK. Versions here:"; ls releases; exit 1; }
 NAME=$(aapt dump badging "$APK" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
 [ "${NAME%.0}" = "${V%.0}" ] || { echo "$APK says it is version $NAME"; exit 1; }
-apksigner verify --min-sdk-version 26 --print-certs "$APK" | grep -q "SHA-256 digest: $CERT\$" || { echo "$APK is not signed with the usual key"; exit 1; }
+apksigner verify --min-sdk-version 23 --print-certs "$APK" | grep -q "SHA-256 digest: $CERT\$" || { echo "$APK is not signed with the usual key"; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 for x in build/OpenBM.apk "$APK"; do
   D=$T/$(basename "$(dirname "$x")"); mkdir "$D"

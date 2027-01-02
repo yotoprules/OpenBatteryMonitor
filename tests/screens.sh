@@ -3,7 +3,7 @@
 # Runs the real screens on a desktop with Robolectric, and saves pictures of them in build/shots. Run ./build.sh first.
 # Name tests to run only those.
 # LIB: a folder with Robolectric 4.18.1, JUnit 4.13.2, their dependencies, and android-all and android-all-instrumented
-# for Android 8 and 14 (plain android-all for 16), all from Maven Central, plus androidx.test:monitor.
+# for Android 7.0 and 14 (plain android-all for 16), all from Maven Central, plus androidx.test:monitor.
 set -e
 cd "$(dirname "$0")/.."
 LIB=${LIB:-build/lib}

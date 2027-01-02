@@ -6,10 +6,14 @@ import com.google.zxing.DecodeHintType;
 import com.google.zxing.MultiFormatReader;
 import com.google.zxing.PlanarYUVLuminanceSource;
 import com.google.zxing.ReaderException;
+import com.google.zxing.Result;
 import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.multi.qrcode.QRCodeMultiReader;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -17,11 +21,17 @@ import java.util.Map;
 final class CodeReader {
     private final MultiFormatReader reader = new MultiFormatReader();
 
-    CodeReader() {
+    /** Finds QR codes before Android 7, where ZXing's usual way stops with an error: it needs List.sort, which came with Android 7. */
+    private final QRCodeMultiReader squares;
+
+    CodeReader(boolean old) {
+        squares = old ? new QRCodeMultiReader() : null;
         Map<DecodeHintType, Object> h = new EnumMap<DecodeHintType, Object>(DecodeHintType.class);
         h.put(DecodeHintType.TRY_HARDER, Boolean.TRUE);
-        h.put(DecodeHintType.POSSIBLE_FORMATS, Arrays.asList(BarcodeFormat.CODE_128, BarcodeFormat.CODE_39,
+        List<BarcodeFormat> f = new ArrayList<BarcodeFormat>(Arrays.asList(BarcodeFormat.CODE_128, BarcodeFormat.CODE_39,
                 BarcodeFormat.CODE_93, BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX));
+        if (old) f.remove(BarcodeFormat.QR_CODE);
+        h.put(DecodeHintType.POSSIBLE_FORMATS, f);
         reader.setHints(h);
     }
 
@@ -35,14 +45,24 @@ final class CodeReader {
     }
 
     private String decode(byte[] g, int w, int h) {
+        BinaryBitmap b = new BinaryBitmap(new HybridBinarizer(new PlanarYUVLuminanceSource(g, w, h, 0, 0, w, h, false)));
         try {
-            return serial(reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(
-                    new PlanarYUVLuminanceSource(g, w, h, 0, 0, w, h, false)))).getText());
+            return serial(reader.decodeWithState(b).getText());
         } catch (ReaderException e) {
-            return null;
+            return squares == null ? null : square(b);
         } finally {
             reader.reset();
         }
+    }
+
+    private String square(BinaryBitmap b) {
+        try {
+            for (Result r : squares.decodeMultiple(b)) {
+                String s = serial(r.getText());
+                if (s != null) return s;
+            }
+        } catch (ReaderException ignored) {}
+        return null;
     }
 
     /** The code is the Bluetooth address: "AABBCCDDEEFF" to "AA:BB:CC:DD:EE:FF". Null for other barcodes. */
