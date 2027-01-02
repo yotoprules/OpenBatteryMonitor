@@ -6,7 +6,7 @@ on:
     paths: [ios/**, .github/workflows/ios.yml]
 
 permissions:
-  contents: read
+  contents: write # temporary, for the last step
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,7 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
       - name: Test
         run: ios/build.sh test
       - name: Build
@@ -34,3 +33,8 @@ jobs:
             build/ios/OpenBM.ipa
             build/ios/shots
           retention-days: 30
+      # Temporary: hands the results to this branch, for checking
+      - run: |
+          mkdir -p ios/out && cp build/ios/OpenBM.ipa build/ios/shots/*.png ios/out/
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add -f ios/out && git commit -qm "Trial build results" && git push -q origin "HEAD:$GITHUB_REF_NAME"
