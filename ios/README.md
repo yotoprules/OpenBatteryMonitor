@@ -12,7 +12,7 @@ Apple only lets an iPhone run apps signed for it, so there is nothing like openi
 
 1. Install the versions of iTunes and iCloud from Apple's website. [Sideloadly](https://sideloadly.io) doesn't work with the ones from the Microsoft Store. Then install Sideloadly.
 2. Plug in the iPhone, open iTunes, and tap **Trust** on the iPhone.
-3. Open Sideloadly, drag in `OpenBM.ipa`, enter your Apple account and choose **Start**. Sideloadly is made by someone else, not by Apple or this project, and it asks for that account's password. A separate Apple account for this keeps your main one out of it.
+3. Open Sideloadly, drag in `OpenBM-iPhone-0.1.ipa` (or your own `build/ios/OpenBM.ipa`), enter your Apple account and choose **Start**. Sideloadly is made by someone else, not by Apple or this project, and it asks for that account's password. A separate Apple account for this keeps your main one out of it.
 4. On the iPhone, open **Settings, General, VPN & Device Management**, tap your account and trust it.
 5. Turn on **Settings, Privacy & Security, Developer Mode**. The iPhone restarts.
 
