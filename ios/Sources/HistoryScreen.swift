@@ -44,7 +44,7 @@ struct HistoryScreen: View {
                     HStack {
                         Button { back += 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 36) }.accessibilityLabel("Earlier")
                         Text(title).font(.headline).frame(maxWidth: .infinity)
-                        Button { back -= 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 36) }.accessibilityLabel("Later").disabled(back == 0)
+                        Button { back -= 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 36) }.accessibilityLabel("Later").disabled(back == 0).opacity(back == 0 ? 0.25 : 1)
                     }
                     Picker("What to show", selection: $what) { ForEach(What.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
                     if points.isEmpty {

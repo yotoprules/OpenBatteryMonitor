@@ -13,7 +13,7 @@ struct SettingsScreen: View {
                 Card {
                     Text("Monitor").font(.headline)
                     Text(s.name + (m.firmware.isEmpty ? "" : ", firmware " + m.firmware))
-                    Button("Remove this monitor", role: .destructive) { asking = true }.buttonStyle(.bordered)
+                    Button("Remove this monitor", role: .destructive) { asking = true }.buttonStyle(.bordered).foregroundStyle(Color.bad)
                 }
                 .confirmationDialog("Remove this monitor?", isPresented: $asking, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) { m.remove() }
@@ -31,7 +31,7 @@ struct SettingsScreen: View {
                 Text("OpenBatteryMonitor for iPhone, trial \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "").")
                 Text("It has no account, ads or trackers, and doesn't use the internet. Readings stay on this iPhone. It is not made or supported by Ancel.").foregroundStyle(Color.soft)
                 Text("Free software under the GNU General Public License version 3, with an added credit term. It comes with no warranty.").foregroundStyle(Color.soft)
-                Link("Source code and licence", destination: URL(string: "https://github.com/yotoprules/OpenBatteryMonitor")!)
+                Link("Source code and licence", destination: URL(string: "https://github.com/yotoprules/OpenBatteryMonitor")!).foregroundStyle(Color.go)
             }
         }
     }

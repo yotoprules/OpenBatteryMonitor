@@ -71,6 +71,7 @@ final class Monitor: NSObject, ObservableObject {
     /// The monitor talks to one phone at a time, so it is let go as soon as the app is left.
     func left() {
         visible = false
+        if demo { return }
         find(false)
         close("app left")
         try? lines.joined(separator: "\n").write(to: logFile, atomically: true, encoding: .utf8)

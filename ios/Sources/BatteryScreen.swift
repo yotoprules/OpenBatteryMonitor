@@ -18,7 +18,7 @@ struct DemoNote: View {
     var body: some View {
         HStack {
             Text("Demo data.").foregroundStyle(Color.soft)
-            Button("Leave the demo") { m.stopDemo() }.fontWeight(.medium)
+            Button("Leave the demo") { m.stopDemo() }.fontWeight(.medium).foregroundStyle(Color.go)
             Spacer()
         }
     }
@@ -43,7 +43,7 @@ private struct Reading: View {
         switch m.link {
         case .on: return "Connected"
         case .connecting: return "Looking for the monitor"
-        case .off: return m.wanted ? "Not connected" : "Disconnected"
+        case .off: return !m.wanted ? "Disconnected" : m.problem.isEmpty ? "Looking for the monitor" : "Not connected"
         }
     }
 
@@ -79,7 +79,7 @@ private struct Reading: View {
                 Text("Do this before you use the monitor with another phone. Leaving the app does the same.")
                     .font(.footnote).foregroundStyle(Color.soft).multilineTextAlignment(.center)
             } else {
-                Button("Connect") { m.connect() }.buttonStyle(.borderedProminent)
+                MainButton("Connect") { m.connect() }
             }
         }
     }
@@ -161,7 +161,7 @@ private struct LiveChart: View {
         Chart(samples) { LineMark(x: .value("Time", $0.date), y: .value("Voltage", $0.volts)).foregroundStyle(Color.go) }
             .chartYScale(domain: lo - spare...hi + spare)
             .chartYAxis { AxisMarks(position: .leading) { AxisGridLine(); AxisValueLabel(format: FloatingPointFormatStyle<Double>().precision(.fractionLength(2))) } }
-            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisValueLabel(format: .dateTime.hour().minute().second()) } }
+            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisValueLabel(format: .dateTime.minute().second()) } }
             .frame(height: 170)
             .accessibilityLabel("Voltage while the app is open. Latest: \(volts(v.last!)) volts")
     }
@@ -197,7 +197,7 @@ private struct FindMonitor: View {
                 Card {
                     Text("Trial version").font(.headline)
                     Text("Shows the live voltage and the history of an Ancel BM300 Pro. Stay near the battery, and close OpenBM and the Ancel app on your other phones first: the monitor only talks to one phone at a time.")
-                    Button("Find my monitor") { searching = true; m.find(true) }.buttonStyle(.borderedProminent)
+                    MainButton("Find my monitor") { searching = true; m.find(true) }
                     Button("Look around with demo data") { m.startDemo() }.buttonStyle(.bordered)
                 }
             } else {

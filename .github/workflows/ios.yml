@@ -6,34 +6,45 @@ on:
     paths: [ios/**, .github/workflows/ios.yml]
 
 permissions:
-  contents: write # temporary, for the last step
+  contents: write # temporary
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  app:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test
         run: ios/build.sh test
       - name: Build
         run: ios/build.sh ipa
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: OpenBM-iPhone
+          path: build/ios/OpenBM.ipa
+          retention-days: 30
+      - run: |
+          mkdir -p ios/out && cp build/ios/OpenBM.ipa ios/out/
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add -f ios/out && git commit -qm "Trial build results" && git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME"
+
+  screens:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Try the screens on a simulated iPhone XS
         run: ios/build.sh shots
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
         with:
-          name: OpenBM-iPhone
-          path: |
-            build/ios/OpenBM.ipa
-            build/ios/shots
+          name: screens
+          path: build/ios/shots
           retention-days: 30
-      # Temporary: hands the results to this branch, for checking
       - run: |
-          mkdir -p ios/out && cp build/ios/OpenBM.ipa build/ios/shots/*.png ios/out/
+          mkdir -p ios/out && cp build/ios/shots/*.png ios/out/
           git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
-          git add -f ios/out && git commit -qm "Trial build results" && git push -q origin "HEAD:$GITHUB_REF_NAME"
+          git add -f ios/out && git commit -qm "Trial build results" && git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME"

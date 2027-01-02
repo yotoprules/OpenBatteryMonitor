@@ -34,7 +34,7 @@ extension Color {
     }
 
     static let page = pair(0xedf1f7, 0x0d131c), card = pair(0xffffff, 0x172130), ink = pair(0x0e2749, 0xe8eef7)
-    static let soft = pair(0x53617a, 0x9dabc0), rule = pair(0xd9e0ea, 0x2a374a), go = pair(0x0a7f48, 0x3bd089)
+    static let soft = pair(0x53617a, 0x9dabc0), rule = pair(0xd9e0ea, 0x2a374a), go = pair(0x0a7f48, 0x3bd089), onGo = pair(0xffffff, 0x06231a)
     static let warn = pair(0xa35c00, 0xf0a63c), bad = pair(0xc62f2f, 0xff7d72), chg = pair(0x1b66d6, 0x6aa8ff)
     static let shell = pair(0xcad5e4, 0x2a384d), inside = pair(0xf7f9fc, 0x141c28), post = pair(0xb5c1d3, 0x44546d)
 }
@@ -46,6 +46,15 @@ struct Card<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .background(Color.card, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// The one main button of a screen.
+struct MainButton: View {
+    let title: String, act: () -> Void
+    init(_ title: String, act: @escaping () -> Void) { self.title = title; self.act = act }
+    var body: some View {
+        Button(action: act) { Text(title).fontWeight(.medium).foregroundStyle(Color.onGo) }.buttonStyle(.borderedProminent)
     }
 }
 
