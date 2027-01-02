@@ -44,7 +44,8 @@ final class SettingsScreen extends Screen {
         if (s.gps && !a.env.loc) u.item(c, "Allow location", "Not allowed yet, so routes are not being recorded", () -> a.ask("location"));
         else if ((s.gps || !s.wifi.isEmpty()) && !a.env.locAlways) u.item(c, "Allow location all the time", "Lets OpenBM record routes and recognise your Wi-Fi after the phone restarts", () -> a.ask("always"));
         if (!a.env.note) u.item(c, "Allow notifications", "Alarms cannot be shown until you do", () -> a.ask("notifications"));
-        u.item(c, "Battery optimisation", a.env.exempt ? "OpenBM is exempt, so it can check on time"
+        u.item(c, "Battery optimisation", a.env.exempt && a.env.sdk < 24 ? "OpenBM is exempt. While your phone sleeps, Android 6 can still hold checks back to about every 9 minutes."
+                        : a.env.exempt ? "OpenBM is exempt, so it can check on time"
                         : "Not exempt. While your phone sleeps, Android can then hold checks back to about every 9 minutes, or longer if you rarely open OpenBM.",
                 () -> a.launch(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
 

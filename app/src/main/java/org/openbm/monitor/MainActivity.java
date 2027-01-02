@@ -223,7 +223,7 @@ public class MainActivity extends Activity implements Data.Listener {
         fmt = new Fmt(this, cfg);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(u.page));
         getWindow().setStatusBarColor(0); // the title bar's colours run up behind the clock
-        getWindow().setNavigationBarColor(u.card);
+        bottom(u.card);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | (dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* light navigation bar */));
 
@@ -273,12 +273,15 @@ public class MainActivity extends Activity implements Data.Listener {
         root.requestApplyInsets();
     }
 
+    /** Before Android 8 the phone's own buttons at the bottom are always white, so they need something dark behind them. */
+    private void bottom(int colour) { getWindow().setNavigationBarColor(Build.VERSION.SDK_INT < 26 && !u.dark ? getResources().getColor(R.color.ink, null) : colour); }
+
     private void show(Screen s, int y) {
         InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         im.hideSoftInputFromWindow(body.getWindowToken(), 0);
         now = s;
         tabs.setVisibility(stack.isEmpty() ? View.VISIBLE : View.GONE);
-        getWindow().setNavigationBarColor(stack.isEmpty() ? u.card : u.page);
+        bottom(stack.isEmpty() ? u.card : u.page);
         for (int i = 0; i < tabs.getChildCount(); i++) {
             boolean on = i == s.tab();
             ViewGroup t = (ViewGroup) tabs.getChildAt(i);

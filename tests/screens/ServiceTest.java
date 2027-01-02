@@ -20,8 +20,22 @@ import java.util.concurrent.TimeUnit;
 
 /** The real service on a pretend radio: how often it searches, connects and lets go with the app closed. */
 @RunWith(RobolectricTestRunner.class)
-@org.robolectric.annotation.Config(sdk = 34)
+@org.robolectric.annotation.Config(sdk = {24, 34}, shadows = ServiceTest.Radio.class)
 public class ServiceTest {
+    /** Robolectric's pretend connection only answers from Android 8. This makes it do so on Android 7 too. Nothing older can be simulated. */
+    @org.robolectric.annotation.Implements(BluetoothGatt.class)
+    public static class Radio extends ShadowBluetoothGatt {
+        @org.robolectric.annotation.Implementation @Override protected boolean requestConnectionPriority(int p) { return true; }
+        @org.robolectric.annotation.Implementation @Override protected boolean requestMtu(int n) { return super.requestMtu(n); }
+        @org.robolectric.annotation.Implementation @Override protected boolean discoverServices() { return super.discoverServices(); }
+        @org.robolectric.annotation.Implementation @Override protected List<BluetoothGattService> getServices() { return super.getServices(); }
+        @org.robolectric.annotation.Implementation @Override protected BluetoothGattService getService(UUID u) { return super.getService(u); }
+        @org.robolectric.annotation.Implementation @Override protected boolean setCharacteristicNotification(BluetoothGattCharacteristic c, boolean on) { return super.setCharacteristicNotification(c, on); }
+        @org.robolectric.annotation.Implementation @Override protected boolean readRemoteRssi() { return super.readRemoteRssi(); }
+        @org.robolectric.annotation.Implementation @Override protected boolean writeDescriptor(BluetoothGattDescriptor d) { return super.writeDescriptor(d); }
+        @org.robolectric.annotation.Implementation @Override protected boolean writeCharacteristic(BluetoothGattCharacteristic c) { return super.writeCharacteristic(c); }
+    }
+
     static final String ID = "50:54:7B:12:34:56";
     static final String LIVE = "d155070010005c04ec00000000000000", CHARGING = "d155070010025c058c00000000000000", LOW = "d15507001001140 45000000000000000".replace(" ", "");
     ServiceController<MonitorService> ctl;
@@ -67,7 +81,7 @@ public class ServiceTest {
             if (!air().getScanCallbacks().isEmpty()) {
                 searched += 200;
                 if (near && up == null && searched % 2000 == 0) for (ScanCallback c : new ArrayList<>(air().getScanCallbacks()))
-                    c.onScanResult(1, new ScanResult(dev, 0, 0, 0, 0, 0, -90, 0, null, 0));
+                    c.onScanResult(1, new ScanResult(dev, null, -90, 0));
             }
             List<BluetoothGatt> g = shadowOf(dev).getBluetoothGatts();
             BluetoothGatt last = g.isEmpty() ? null : g.get(g.size() - 1);

@@ -27,6 +27,8 @@ once per nine minutes for each app, and [apps that are rarely opened](https://de
 get fewer. So 1 or 5 minutes only holds while the phone is in use, unless OpenBM is exempt from battery optimisation. The app then uses
 exact alarms.
 
+Android 6 keeps to the nine minutes even for exempt apps. That was read from its alarm code (6.0.1); Android 7 lifts the limit for them.
+
 ## In the simulation
 
 Seconds per hour, with a monitor that is heard after two seconds. Real ones can take longer.

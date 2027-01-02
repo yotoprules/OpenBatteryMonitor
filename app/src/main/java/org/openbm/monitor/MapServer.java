@@ -22,6 +22,9 @@ import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
+
 /**
  * Where map squares come from, and the only part of the app that uses the internet. Asks OpenFreeMap (https://openfreemap.org),
  * which needs no account and serves OpenStreetMap data for the whole world. Squares are kept on the phone, so each is fetched once.
@@ -33,6 +36,7 @@ class MapServer {
     private static final long DAY = 86400000L, FRESH = 60 * DAY, ROOM = 80L << 20;
     private static final int BIGGEST = 6 << 20;
 
+    private final Context c;
     private final File seen, saved;
     private final SharedPreferences notes;
     private final String agent;
@@ -41,6 +45,7 @@ class MapServer {
     volatile boolean allowed = true;
 
     MapServer(Context c, String version) {
+        this.c = c;
         // Not backed up: maps would use up the space Android allows for the settings.
         seen = new File(c.getNoBackupFilesDir(), "map-seen");
         saved = new File(c.getNoBackupFilesDir(), "map-saved");
@@ -106,6 +111,10 @@ class MapServer {
     /** One request. Tests answer in its place. */
     byte[] open(String address) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+        if (android.os.Build.VERSION.SDK_INT < 26 && c instanceof HttpsURLConnection) {
+            SSLSocketFactory f = Roots.get(this.c);
+            if (f != null) ((HttpsURLConnection) c).setSSLSocketFactory(f);
+        }
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);
         c.setInstanceFollowRedirects(false);
