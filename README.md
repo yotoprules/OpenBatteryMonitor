@@ -160,6 +160,10 @@ More is in [docs/protocol.md](docs/protocol.md), about how the monitor talks, [d
 
 GitHub then builds the app from this source, checks that the result holds the same as the tested APK and that the APK has the usual signature, and publishes that APK. The signing key is not on GitHub. A push only builds and tests.
 
+## iPhone
+
+There is an early trial for iPhone with only the live readings and the history, not yet tried with a real monitor. See [ios/README.md](ios/README.md).
+
 ## Credits
 
 The protocol was worked out with the help of what these projects published: [bm7-battery-monitor](https://github.com/slydiman/bm7-battery-monitor), [bmgateway](https://github.com/marcomc/bmgateway), [bm6-ble-protocol](https://github.com/antonkostryukov/bm6-ble-protocol), [bm6-pro](https://github.com/ilVolpi/bm6-pro), [zm6-battery-monitor](https://github.com/caduaraxa/zm6-battery-monitor), [vehicle-ble-monitor](https://github.com/thatchmanai/vehicle-ble-monitor), [batmon-ha](https://github.com/fl4p/batmon-ha), [bm2-battery-monitor](https://github.com/KrystianD/bm2-battery-monitor) and [haxrob's BM2 notes](https://haxrob.net/bm2/bm2-reversing-the-ble-protocol-of-the-bm2-battery-monitor/). No code was copied from them.
